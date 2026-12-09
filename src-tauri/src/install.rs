@@ -227,10 +227,27 @@ pub fn extract_zip(zip_path: &Path, dest: &Path, strip_single_root: bool) -> Res
 // environments
 
 pub fn venv_dir(tool: &Tool, root: &Path) -> PathBuf {
-    match &tool.setup.uv_project {
-        Some(p) => root.join(p).join(".venv"),
-        None => root.join(".venv"),
+    let base = match &tool.setup.uv_project {
+        Some(p) => root.join(p),
+        None => root.to_path_buf(),
+    };
+    let standard = base.join(".venv");
+    if venv_python(&standard).is_file() {
+        return standard;
     }
+    // A development checkout may keep its environment under another name (HEATR uses .venv312).
+    let mut others: Vec<PathBuf> = std::fs::read_dir(&base)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name().and_then(|n| n.to_str()).map(|n| n.starts_with(".venv") || n.starts_with("venv")).unwrap_or(false)
+                && venv_python(p).is_file()
+        })
+        .collect();
+    others.sort();
+    others.into_iter().next().unwrap_or(standard)
 }
 
 pub fn scripts_dir(venv: &Path) -> PathBuf {
@@ -530,6 +547,22 @@ fn prune(id: &str) -> Result<()> {
     }
     st.installed.retain(|v| keep.contains(v));
     st.save(id)
+}
+
+#[cfg(test)]
+mod venv_tests {
+    use super::*;
+
+    #[test]
+    fn finds_a_differently_named_venv_in_a_checkout() {
+        let d = std::env::temp_dir().join(format!("rfam-venv-{}", std::process::id()));
+        let py = venv_python(&d.join(".venv312"));
+        std::fs::create_dir_all(py.parent().unwrap()).unwrap();
+        std::fs::write(&py, "").unwrap();
+        let t = crate::model::builtin_catalog().tools.into_iter().find(|t| t.id == "heatr").unwrap();
+        assert_eq!(venv_dir(&t, &d), d.join(".venv312"));
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 }
 
 #[cfg(test)]

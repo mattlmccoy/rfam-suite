@@ -1,11 +1,35 @@
 {
   "steps": [
-    { "id": "simulate", "name": "Simulate", "summary": "RF field, heating, melt and densification for a part" },
-    { "id": "grade", "name": "Grade and slice", "summary": "Dopant grading, Ink Armor and the 720 dpi print job" },
-    { "id": "ink", "name": "Ink", "summary": "Ink supply at the printhead" },
-    { "id": "print", "name": "Print", "summary": "Run the green-part print on the binder-jet printer" },
-    { "id": "sinter", "name": "RF sinter", "summary": "Tune and run the RF generator, record the thermal field" },
-    { "id": "bench", "name": "Bench", "summary": "Utilities used now and then" }
+    {
+      "id": "simulate",
+      "name": "Simulate",
+      "summary": "RF field, heating, melt and densification for a part"
+    },
+    {
+      "id": "grade",
+      "name": "Grade and slice",
+      "summary": "Dopant grading, Ink Armor and the 720 dpi print job"
+    },
+    {
+      "id": "ink",
+      "name": "Ink",
+      "summary": "Ink supply at the printhead"
+    },
+    {
+      "id": "print",
+      "name": "Print",
+      "summary": "Run the green-part print on the binder-jet printer"
+    },
+    {
+      "id": "sinter",
+      "name": "RF sinter",
+      "summary": "Tune and run the RF generator, record the thermal field"
+    },
+    {
+      "id": "bench",
+      "name": "Bench",
+      "summary": "Utilities used now and then"
+    }
   ],
   "tools": [
     {
@@ -15,21 +39,44 @@
       "kind": "operator",
       "summary": "2D and 3D electrothermal simulation, FGM dopant maps and solves.",
       "pinned": true,
-      "source": { "github": "mattlmccoy/heatr", "asset": "rfam-tool-heatr-{version}.zip" },
-      "setup": { "python": "3.12", "requirements": "requirements-lock.txt" },
+      "source": {
+        "github": "mattlmccoy/heatr",
+        "asset": "rfam-tool-heatr-{version}.zip"
+      },
+      "setup": {
+        "python": "3.12",
+        "requirements": "requirements-lock.txt"
+      },
       "run": {
-        "argv": ["python", "rfam_gui_server.py"],
+        "argv": [
+          "python",
+          "rfam_gui_server.py"
+        ],
         "cwd": "install",
         "port": 8080,
         "port_env": "RFAM_GUI_PORT",
         "health": "/api/engine-version",
         "ui": "/",
         "ready_timeout_s": 90,
-        "env": { "MPLBACKEND": "Agg" }
+        "env": {
+          "MPLBACKEND": "Agg"
+        }
       },
-      "data_links": ["outputs_eqs"],
+      "data_links": [
+        "outputs_eqs"
+      ],
       "busy": [
-        { "url": "/api/jobs", "path": "[].status", "any_of": ["running", "queued", "paused", "cancelling"], "label": "a HEATR job is queued or running" }
+        {
+          "url": "/api/jobs",
+          "path": "[].status",
+          "any_of": [
+            "running",
+            "queued",
+            "paused",
+            "cancelling"
+          ],
+          "label": "a HEATR job is queued or running"
+        }
       ]
     },
     {
@@ -38,18 +85,38 @@
       "step": "grade",
       "kind": "operator",
       "summary": "STL to graded, armored print job: orient, Ink Armor, FGM solve, slice and stage for MetPrint.",
-      "note": "Private. Installed from the Dropbox release folder, never from GitHub.",
-      "source": { "dropbox": "rfam-slicer" },
-      "setup": { "python": "3.12", "uv_project": "." },
+      "note": "Private. Runs from the slicer folder on the Mac it was set up on (Details, Run from a local checkout) until it can run elsewhere.",
+      "source": {
+        "dropbox": "rfam-slicer"
+      },
+      "setup": {
+        "python": "3.12",
+        "uv_project": "."
+      },
       "run": {
-        "argv": ["python", "-m", "slicer.launcher", "start", "--no-browser"],
+        "argv": [
+          "python",
+          "-m",
+          "slicer",
+          "--port",
+          "{port}"
+        ],
         "cwd": "install",
         "port": 8765,
         "health": "/",
         "ui": "/",
-        "ready_timeout_s": 90
+        "ready_timeout_s": 90,
+        "env": {
+          "OMP_NUM_THREADS": "1",
+          "OPENBLAS_NUM_THREADS": "1",
+          "MKL_NUM_THREADS": "1",
+          "VECLIB_MAXIMUM_THREADS": "1",
+          "NUMBA_NUM_THREADS": "1"
+        }
       },
-      "data_links": ["runs"]
+      "data_links": [
+        "runs"
+      ]
     },
     {
       "id": "ids",
@@ -66,27 +133,85 @@
       "step": "print",
       "kind": "operator",
       "summary": "Vention MachineMotion printer console with Meteor job control, recoater and cameras.",
-      "source": { "github": "mattlmccoy/vention-printer-interface", "asset": "rfam-tool-vpi-{version}.zip" },
-      "setup": { "python": "3.12", "uv_project": "backend" },
+      "source": {
+        "github": "mattlmccoy/vention-printer-interface",
+        "asset": "rfam-tool-vpi-{version}.zip"
+      },
+      "setup": {
+        "python": "3.12",
+        "uv_project": "backend"
+      },
       "run": {
-        "argv": ["vpi-serve", "--port", "{port}"],
+        "argv": [
+          "vpi-serve",
+          "--port",
+          "{port}"
+        ],
         "cwd": "data",
         "port": 8020,
         "health": "/api/health",
         "ui": "/"
       },
       "settings": [
-        { "key": "VPI_IP", "label": "MachineMotion IP", "arg": "--ip", "help": "Leave empty to connect from the console's connect popover." },
-        { "key": "VPI_JOBS_ROOT", "label": "MetPrint hot folder", "env": "VPI_JOBS_ROOT", "kind": "folder" },
-        { "key": "VPI_METEOR_HOST", "label": "Meteor host", "env": "VPI_METEOR_HOST", "help": "localhost on the lab PC, or the lab PC's address from another computer." },
-        { "key": "VPI_METEOR_PATH_MAP", "label": "Meteor path map", "env": "VPI_METEOR_PATH_MAP", "help": "SRC=DST, when queuing prints on a Meteor PC from another computer." }
+        {
+          "key": "VPI_IP",
+          "label": "MachineMotion IP",
+          "arg": "--ip",
+          "help": "Leave empty to connect from the console's connect popover."
+        },
+        {
+          "key": "VPI_JOBS_ROOT",
+          "label": "MetPrint hot folder",
+          "env": "VPI_JOBS_ROOT",
+          "kind": "folder"
+        },
+        {
+          "key": "VPI_METEOR_HOST",
+          "label": "Meteor host",
+          "env": "VPI_METEOR_HOST",
+          "help": "localhost on the lab PC, or the lab PC's address from another computer."
+        },
+        {
+          "key": "VPI_METEOR_PATH_MAP",
+          "label": "Meteor path map",
+          "env": "VPI_METEOR_PATH_MAP",
+          "help": "SRC=DST, when queuing prints on a Meteor PC from another computer."
+        }
       ],
       "busy": [
-        { "url": "/api/status", "path": "print.state", "any_of": ["running", "paused"], "label": "a print is running" },
-        { "url": "/api/status", "path": "print.macro", "truthy": true, "label": "a park macro is running" },
-        { "url": "/api/status", "path": "recording.active", "truthy": true, "label": "a run is being recorded" },
-        { "url": "/api/status", "path": "controller.homing", "truthy": true, "label": "axes are homing" },
-        { "url": "/api/status", "path": "controller.heater.on", "truthy": true, "label": "the heater is on" }
+        {
+          "url": "/api/status",
+          "path": "print.state",
+          "any_of": [
+            "running",
+            "paused"
+          ],
+          "label": "a print is running"
+        },
+        {
+          "url": "/api/status",
+          "path": "print.macro",
+          "truthy": true,
+          "label": "a park macro is running"
+        },
+        {
+          "url": "/api/status",
+          "path": "recording.active",
+          "truthy": true,
+          "label": "a run is being recorded"
+        },
+        {
+          "url": "/api/status",
+          "path": "controller.homing",
+          "truthy": true,
+          "label": "axes are homing"
+        },
+        {
+          "url": "/api/status",
+          "path": "controller.heater.on",
+          "truthy": true,
+          "label": "the heater is on"
+        }
       ]
     },
     {
@@ -95,21 +220,46 @@
       "step": "sinter",
       "kind": "operator",
       "summary": "T&C AG generator control, protection, match tuning and scope logging.",
-      "source": { "github": "mattlmccoy/tc-power-interface", "asset": "rfam-tool-tc-{version}.zip" },
-      "setup": { "python": "3.12", "uv_project": "backend" },
+      "source": {
+        "github": "mattlmccoy/tc-power-interface",
+        "asset": "rfam-tool-tc-{version}.zip"
+      },
+      "setup": {
+        "python": "3.12",
+        "uv_project": "backend"
+      },
       "run": {
-        "argv": ["tcp-serve", "--port", "{port}"],
+        "argv": [
+          "tcp-serve",
+          "--port",
+          "{port}"
+        ],
         "cwd": "data",
         "port": 8010,
         "health": "/api/health",
         "ui": "/"
       },
       "settings": [
-        { "key": "TCP_SERIAL", "label": "Generator serial port", "arg": "--serial", "help": "Empty runs the built-in simulator. RF output always starts OFF." }
+        {
+          "key": "TCP_SERIAL",
+          "label": "Generator serial port",
+          "arg": "--serial",
+          "help": "Empty runs the built-in simulator. RF output always starts OFF."
+        }
       ],
       "busy": [
-        { "url": "/api/status", "path": "controller.telemetry.rf_on", "truthy": true, "label": "RF output is on" },
-        { "url": "/api/status", "path": "recording.active", "truthy": true, "label": "a run is being recorded" }
+        {
+          "url": "/api/status",
+          "path": "controller.telemetry.rf_on",
+          "truthy": true,
+          "label": "RF output is on"
+        },
+        {
+          "url": "/api/status",
+          "path": "recording.active",
+          "truthy": true,
+          "label": "a run is being recorded"
+        }
       ]
     },
     {
@@ -118,27 +268,74 @@
       "step": "sinter",
       "kind": "operator",
       "summary": "A70 live thermal view, lossless recording, playback, ROIs and exports.",
-      "source": { "github": "mattlmccoy/flir-research-interface", "asset": "rfam-tool-flir-{version}.zip" },
-      "setup": { "python": "3.12", "uv_project": "backend" },
+      "source": {
+        "github": "mattlmccoy/flir-research-interface",
+        "asset": "rfam-tool-flir-{version}.zip"
+      },
+      "setup": {
+        "python": "3.12",
+        "uv_project": "backend"
+      },
       "run": {
-        "argv": ["fri-serve", "--port", "{port}"],
+        "argv": [
+          "fri-serve",
+          "--port",
+          "{port}"
+        ],
         "cwd": "data",
         "port": 8000,
         "health": "/api/health",
         "ui": "/"
       },
       "settings": [
-        { "key": "FRI_EXPERIMENTS_ROOT", "label": "Recordings folder", "env": "FRI_EXPERIMENTS_ROOT", "kind": "folder", "help": "Point this at your existing recordings on computers that already have them." },
-        { "key": "PYSPIN_WHEEL", "label": "PySpin wheel", "kind": "file", "help": "The spinnaker_python wheel from FLIR's download. Installed into each new version. Never redistributed." }
+        {
+          "key": "FRI_EXPERIMENTS_ROOT",
+          "label": "Recordings folder",
+          "env": "FRI_EXPERIMENTS_ROOT",
+          "kind": "folder",
+          "help": "Point this at your existing recordings on computers that already have them."
+        },
+        {
+          "key": "PYSPIN_WHEEL",
+          "label": "PySpin wheel",
+          "kind": "file",
+          "help": "The spinnaker_python wheel from FLIR's download. Installed into each new version. Never redistributed."
+        }
       ],
       "post_install": [
-        { "label": "Install PySpin", "argv": ["{uv}", "pip", "install", "--python", "{venv_python}", "{setting:PYSPIN_WHEEL}"], "optional": true, "when_setting": "PYSPIN_WHEEL" }
+        {
+          "label": "Install PySpin",
+          "argv": [
+            "{uv}",
+            "pip",
+            "install",
+            "--python",
+            "{venv_python}",
+            "{setting:PYSPIN_WHEEL}"
+          ],
+          "optional": true,
+          "when_setting": "PYSPIN_WHEEL"
+        }
       ],
       "prereqs": [
-        { "label": "Spinnaker SDK and PySpin", "check": ["fri-sdk-check"], "help_url": "https://www.teledynevisionsolutions.com/products/spinnaker-sdk/" }
+        {
+          "label": "Spinnaker SDK and PySpin",
+          "check": [
+            "fri-sdk-check"
+          ],
+          "help_url": "https://www.teledynevisionsolutions.com/products/spinnaker-sdk/"
+        }
       ],
       "busy": [
-        { "url": "/api/recording/status", "path": "state", "any_of": ["recording", "armed"], "label": "a recording is running or armed" }
+        {
+          "url": "/api/recording/status",
+          "path": "state",
+          "any_of": [
+            "recording",
+            "armed"
+          ],
+          "label": "a recording is running or armed"
+        }
       ]
     },
     {
