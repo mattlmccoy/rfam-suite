@@ -2,6 +2,7 @@
 
 mod appwin;
 mod busy;
+mod external;
 mod install;
 mod model;
 mod paths;
@@ -325,11 +326,22 @@ async fn start_tool(state: tauri::State<'_, AppState>, id: String) -> Result<(),
 }
 
 #[tauri::command]
-async fn stop_tool(state: tauri::State<'_, AppState>, id: String, force: bool) -> Result<(), String> {
+async fn stop_tool(state: tauri::State<'_, AppState>, id: String, force: bool) -> Result<String, String> {
     let app = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let t = app.tool(&id)?;
-        app.sup.stop(&t, force).map_err(err)
+        if app.sup.managed(&id) {
+            return app.sup.stop(&t, force).map(|_| String::new()).map_err(err);
+        }
+        // Running outside the suite (an old installer's service, or started by hand).
+        let run = t.run.as_ref().ok_or("nothing to stop")?;
+        if !force {
+            let reasons = busy::busy_reasons(&t);
+            if !reasons.is_empty() {
+                return Err(format!("Not stopping {}: {}. Finish or stop it first.", t.name, reasons.join("; ")));
+            }
+        }
+        external::stop_external(run.port).map_err(err)
     })
     .await
     .map_err(err)?
@@ -375,6 +387,46 @@ async fn open_tool(handle: tauri::AppHandle, state: tauri::State<'_, AppState>, 
         .build()
         .map_err(err)?;
     Ok("suite".into())
+}
+
+/// macOS runs a freshly downloaded app from a read-only temporary copy ("App Translocation")
+/// until its download flag is cleared. The updater can't replace that copy, so the suite
+/// offers to clear the flag once and reopen itself from /Applications.
+fn translocated_app() -> Option<std::path::PathBuf> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let exe = std::env::current_exe().ok()?;
+    if !exe.to_string_lossy().contains("/AppTranslocation/") {
+        return None;
+    }
+    let bundle = exe.ancestors().find(|p| p.extension().map(|e| e == "app").unwrap_or(false))?;
+    let installed = std::path::Path::new("/Applications").join(bundle.file_name()?);
+    Some(installed)
+}
+
+#[tauri::command]
+fn needs_install_fix() -> Option<String> {
+    translocated_app().map(|p| p.display().to_string())
+}
+
+#[tauri::command]
+fn finish_install(handle: tauri::AppHandle) -> Result<(), String> {
+    let app = translocated_app().ok_or("nothing to fix")?;
+    if !app.exists() {
+        return Err("Drag RFAM Suite into the Applications folder first, then open it from there.".into());
+    }
+    let out = std::process::Command::new("xattr")
+        .args(["-dr", "com.apple.quarantine"])
+        .arg(&app)
+        .output()
+        .map_err(err)?;
+    if !out.status.success() {
+        return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+    }
+    std::process::Command::new("open").arg("-n").arg(&app).spawn().map_err(err)?;
+    handle.exit(0);
+    Ok(())
 }
 
 #[tauri::command]
@@ -592,6 +644,8 @@ pub fn run() {
             start_tool,
             stop_tool,
             open_tool,
+            needs_install_fix,
+            finish_install,
             tool_url,
             tool_log,
             log_path,

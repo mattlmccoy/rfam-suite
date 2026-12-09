@@ -57,6 +57,7 @@ export function buttonsFor(t: ToolView, upd?: UpdateInfo): Button[] {
       break;
     case "external":
       b.push({ action: "open", label: "Open", primary: true });
+      b.push({ action: "stop", label: "Stop", quiet: true });
       break;
     case "crashed":
       b.push({ action: "start", label: "Start again", primary: true });

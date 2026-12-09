@@ -25,9 +25,9 @@ test("a running tool offers Open and Stop", () => {
   assert.equal(dotClass(t), "on");
 });
 
-test("a tool started by an old installer can be opened but not stopped", () => {
+test("a tool running outside the suite can be opened and stopped (taken over)", () => {
   const t = { ...base, state: "external" as const };
-  assert.deepEqual(buttonsFor(t).map((b) => b.action), ["open"]);
+  assert.deepEqual(buttonsFor(t).map((b) => b.action), ["open", "stop"]);
   assert.equal(stateLabel(t), "Running outside the suite");
 });
 

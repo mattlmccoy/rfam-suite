@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4
+
+- Tools running outside the suite (an old installer's background service, or a copy started by hand) say so on their tile and can be stopped. A macOS background service is turned off at login too, so the suite runs that tool from then on.
+- If macOS is running the suite from a temporary copy (right after a download), a banner offers to finish the install, so self-updates work.
+
 ## 0.1.3
 
 - Running HEATR or the slicer from a local checkout finds its own environment (such as HEATR's .venv312).

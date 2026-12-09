@@ -9,7 +9,10 @@ export const api = {
     invoke<string>("install_version", { id, version, confirmPhysics }),
   rollback: (id: string) => invoke<string>("rollback", { id }),
   start: (id: string) => invoke<void>("start_tool", { id }),
-  stop: (id: string, force = false) => invoke<void>("stop_tool", { id, force }),
+  /** Stops a tool; for one running outside the suite, answers what was done. */
+  stop: (id: string, force = false) => invoke<string>("stop_tool", { id, force }),
+  needsInstallFix: () => invoke<string | null>("needs_install_fix"),
+  finishInstall: () => invoke<void>("finish_install"),
   /** Opens the tool's window; answers where it opened ("Google Chrome", "suite", "browser"…). */
   open: (id: string) => invoke<string>("open_tool", { id }),
   url: (id: string) => invoke<string>("tool_url", { id }),

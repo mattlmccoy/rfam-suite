@@ -16,6 +16,7 @@ const esc = (s: unknown) =>
 let ov: Overview | null = null;
 let updates = new Map<string, UpdateInfo>();
 let suiteUpdate: Update | null = null;
+let installFix: string | null = null; // set when macOS runs the app from a temporary copy
 let selected: string | null = null; // the tool shown under the row
 const progress = new Map<string, string>(); // last install line per tool
 let tab: "tools" | "settings" = "tools";
@@ -58,6 +59,10 @@ function renderUpdates() {
   const cands = updateAllCandidates(ov.tools, updates);
   const pinned = ov.tools.filter((t) => t.pinned && updates.get(t.id)?.newer);
   const parts: string[] = [];
+  if (installFix) {
+    parts.push(`<div class="upd-row"><span><b>Finish installing RFAM Suite.</b> macOS is running it from a temporary copy, so it can't update itself yet.</span>
+      <button class="btn primary" data-finish-install>Finish and reopen</button></div>`);
+  }
   if (suiteUpdate) {
     parts.push(`<div class="upd-row"><span><b>RFAM Suite ${esc(suiteUpdate.version)}</b> is available.</span>
       <button class="btn primary" data-suite-update>Update the suite and restart</button></div>`);
@@ -89,13 +94,13 @@ function tile(t: ToolView): string {
   const u = updates.get(t.id);
   const main = buttonsFor(t, u).find((b) => b.primary || b.disabled);
   const hasUpdate = !!(u?.newer && t.state !== "not_installed");
-  const label = t.kind === "link" ? "Web app" : t.state === "external" ? "Running" : stateLabel(t);
+  const label = t.kind === "link" ? "Web app" : t.state === "external" ? "Running outside suite" : stateLabel(t);
   const prog = t.working ? progress.get(t.id) : null;
   return `<div class="app ${selected === t.id ? "sel" : ""} ${t.state === "running" ? "live" : ""}" data-sel="${t.id}" role="button" tabindex="0" aria-pressed="${selected === t.id}">
     <span class="app-ic">${iconSvg(t.id, t.name, 76)}${hasUpdate ? `<span class="badge" title="Update available">↑</span>` : ""}</span>
     <span class="app-name">${esc(SHORT[t.id] ?? t.name)}</span>
     <span class="app-st"><span class="dot ${dotClass(t)}"></span>${esc(prog ?? label)}</span>
-    ${t.state === "running" && !t.working ? `<button class="app-stop" data-act="stop" data-id="${t.id}" title="Stop ${esc(t.name)}" aria-label="Stop ${esc(t.name)}"><svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><rect x="2" y="2" width="8" height="8" rx="1.5" fill="currentColor"/></svg></button>` : ""}
+    ${(t.state === "running" || t.state === "external") && !t.working ? `<button class="app-stop" data-act="stop" data-id="${t.id}" title="Stop ${esc(t.name)}" aria-label="Stop ${esc(t.name)}"><svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><rect x="2" y="2" width="8" height="8" rx="1.5" fill="currentColor"/></svg></button>` : ""}
     ${main ? `<button class="btn ${main.primary ? "primary" : ""} app-go" data-act="${main.action}" data-id="${t.id}" ${main.disabled ? "disabled" : ""}>${esc(launchLabel(main.label))}</button>` : `<span class="app-go muted">Not for this computer</span>`}
   </div>`;
 }
@@ -284,8 +289,20 @@ async function act(action: Action | string, id: string) {
         await api.start(id);
         await api.open(id);
       });
-    case "stop":
+    case "stop": {
+      if (t.state === "external") {
+        const ok = await ask(
+          `${t.name} is running outside the suite: a background service from its old installer, or a copy started by hand.\n\nStop it so the suite runs ${t.name} from now on? A background service is turned off at login too, so it doesn't come back.`,
+          { title: `Stop ${t.name}`, kind: "warning", okLabel: "Stop it", cancelLabel: "Leave it running" },
+        );
+        if (!ok) return;
+        return guarded(id, async () => {
+          const what = await api.stop(id);
+          if (what) toast(`${t.name}: ${what}`, 10000);
+        });
+      }
       return guarded(id, () => api.stop(id));
+    }
     case "install":
       return installOrUpdate(id, null);
     case "update":
@@ -411,7 +428,7 @@ async function updateAll() {
 
 document.addEventListener("click", async (ev) => {
   const target = ev.target as HTMLElement;
-  const el = target.closest<HTMLElement>("[data-act],[data-act2],[data-tab],[data-pick],[data-installv],[data-update-all],[data-suite-update]");
+  const el = target.closest<HTMLElement>("[data-act],[data-act2],[data-tab],[data-pick],[data-installv],[data-update-all],[data-suite-update],[data-finish-install]");
   if (!el) {
     const app = target.closest<HTMLElement>("[data-sel]");
     if (app && app.dataset.sel !== selected) {
@@ -433,10 +450,15 @@ document.addEventListener("click", async (ev) => {
   else if (el.dataset.act2) await act2(el.dataset.act2, el);
   else if (el.dataset.installv) await installOrUpdate(el.dataset.id!, el.dataset.installv);
   else if (el.dataset.updateAll !== undefined) await updateAll();
+  else if (el.dataset.finishInstall !== undefined) await api.finishInstall().catch((e) => toast(String(e), 12000));
   else if (el.dataset.suiteUpdate !== undefined && suiteUpdate) {
     toast("Downloading the suite update…", 60000);
-    await suiteUpdate.downloadAndInstall();
-    await relaunch();
+    try {
+      await suiteUpdate.downloadAndInstall();
+      await relaunch();
+    } catch (e) {
+      toast(`The suite update didn't install: ${e}`, 15000);
+    }
   } else if (el.dataset.pick) {
     const p = await pickPath({ directory: el.dataset.pick === "folder" });
     if (typeof p !== "string") return;
@@ -474,6 +496,10 @@ listen<[string, string]>("tool-progress", (e) => {
 listen("tools-changed", () => refresh());
 
 getVersion().then((v) => ($("#suite-version").textContent = v));
+api.needsInstallFix().then((p) => {
+  installFix = p;
+  render();
+}).catch(() => {});
 refresh();
 setInterval(() => {
   if (!document.hidden) refresh();
