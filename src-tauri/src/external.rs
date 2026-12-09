@@ -48,12 +48,41 @@ fn parse_netstat(text: &str, port: u16) -> Vec<u32> {
 }
 
 /// The LaunchAgent label that owns `pid`, if any (macOS).
-pub fn launch_agent(pid: u32) -> Option<String> {
+/// The LaunchAgent that owns `pid`: the process itself, or the ancestor launchd started (a
+/// service usually runs a wrapper such as a shell script or `uv run`, and the server listening
+/// on the port is its child; killing only the child makes launchd restart the wrapper).
+/// Answers the agent label and the pid launchd knows.
+pub fn launch_agent(pid: u32) -> Option<(String, u32)> {
     if !cfg!(target_os = "macos") {
         return None;
     }
     let out = Command::new("launchctl").arg("list").output().ok()?;
-    parse_launchctl_list(&String::from_utf8_lossy(&out.stdout), pid)
+    let list = String::from_utf8_lossy(&out.stdout).to_string();
+    let mut p = pid;
+    for _ in 0..16 {
+        if let Some(label) = parse_launchctl_list(&list, p) {
+            return Some((label, p));
+        }
+        match parent(p) {
+            Some(pp) if pp > 1 => p = pp,
+            _ => break,
+        }
+    }
+    None
+}
+
+/// The parent of `pid`, from `ps`.
+fn parent(pid: u32) -> Option<u32> {
+    #[cfg(unix)]
+    {
+        let out = Command::new("ps").args(["-o", "ppid=", "-p", &pid.to_string()]).output().ok()?;
+        String::from_utf8_lossy(&out.stdout).trim().parse().ok()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = pid;
+        None
+    }
 }
 
 fn parse_launchctl_list(text: &str, pid: u32) -> Option<String> {
@@ -112,7 +141,7 @@ pub fn stop_external(port: u16) -> Result<String> {
     }
     let mut done = Vec::new();
     for pid in pids {
-        if let Some(label) = launch_agent(pid) {
+        if let Some((label, agent_pid)) = launch_agent(pid) {
             #[cfg(unix)]
             let uid = unsafe { libc::getuid() };
             #[cfg(not(unix))]
@@ -120,6 +149,14 @@ pub fn stop_external(port: u16) -> Result<String> {
             let target = format!("gui/{uid}/{label}");
             let _ = Command::new("launchctl").args(["disable", &target]).output();
             let out = Command::new("launchctl").args(["bootout", &target]).output()?;
+            // bootout ends the whole service; make sure the server itself is gone too.
+            let t = Instant::now();
+            while t.elapsed() < Duration::from_secs(8) && (alive(agent_pid) || alive(pid)) {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            if alive(pid) {
+                kill(pid, Duration::from_secs(5));
+            }
             if !out.status.success() && alive(pid) {
                 bail!(
                     "could not stop the background service {label}: {}",
@@ -153,6 +190,12 @@ mod tests {
         let list = "PID\tStatus\tLabel\n-\t0\tcom.apple.x\n812\t0\tio.github.mattlmccoy.flir-research-interface\n";
         assert_eq!(parse_launchctl_list(list, 812).as_deref(), Some("io.github.mattlmccoy.flir-research-interface"));
         assert_eq!(parse_launchctl_list(list, 81), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn finds_the_parent_process() {
+        assert_eq!(parent(std::process::id()), Some(unsafe { libc::getppid() } as u32));
     }
 
     #[test]
