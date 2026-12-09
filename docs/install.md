@@ -4,8 +4,7 @@ Download the installer for your computer from the [latest release](https://githu
 
 | Computer | File |
 |---|---|
-| Mac with Apple silicon (M1 and later) | `RFAM.Suite_<version>_aarch64.dmg` |
-| Intel Mac | `RFAM.Suite_<version>_x64.dmg` |
+| Mac (Apple silicon or Intel) | `RFAM.Suite_<version>_universal.dmg` |
 | Windows | `RFAM.Suite_<version>_x64-setup.exe` |
 | Linux | `.AppImage` or `.deb` |
 
