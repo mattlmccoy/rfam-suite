@@ -1,5 +1,6 @@
 //! RFAM Suite: one desktop launcher that installs, runs and updates the RFAM lab tools.
 
+mod appwin;
 mod busy;
 mod install;
 mod model;
@@ -335,22 +336,41 @@ async fn stop_tool(state: tauri::State<'_, AppState>, id: String, force: bool) -
 }
 
 #[tauri::command]
-async fn open_tool(handle: tauri::AppHandle, state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+async fn open_tool(handle: tauri::AppHandle, state: tauri::State<'_, AppState>, id: String) -> Result<String, String> {
     let t = state.tool(&id)?;
-    let run = t.run.as_ref().ok_or("nothing to open")?;
+    let url = match &t.run {
+        Some(run) => format!("{}{}", busy::base_url(run.port), run.ui),
+        None => t.url.clone().ok_or("nothing to open")?,
+    };
+    let (mode, browser) = {
+        let s = state.settings.lock();
+        (appwin::mode(s.window_mode.as_deref()), appwin::find_browser(s.browser_path.as_deref()))
+    };
+    // Web-only tools (Web Serial) and the Chrome mode open as Chrome/Edge app windows.
+    if mode == "chrome" || t.run.is_none() {
+        if let Some(b) = &browser {
+            appwin::open_app_window(b, &url).map_err(err)?;
+            return Ok(appwin::browser_name(b));
+        }
+    }
+    if mode == "browser" || t.run.is_none() {
+        tauri_plugin_opener::open_url(&url, None::<&str>).map_err(err)?;
+        return Ok("browser".into());
+    }
+    // The suite's own window (also the fallback when no Chrome-family browser is installed).
     let label = format!("tool-{id}");
     if let Some(w) = handle.get_webview_window(&label) {
         let _ = w.unminimize();
-        return w.set_focus().map_err(err);
+        w.set_focus().map_err(err)?;
+        return Ok("suite".into());
     }
-    let url = format!("{}{}", busy::base_url(run.port), run.ui);
     WebviewWindowBuilder::new(&handle, label, WebviewUrl::External(url.parse().map_err(err)?))
         .title(&t.name)
         .inner_size(1440.0, 900.0)
         .min_inner_size(800.0, 560.0)
         .build()
         .map_err(err)?;
-    Ok(())
+    Ok("suite".into())
 }
 
 #[tauri::command]
@@ -376,6 +396,11 @@ fn log_path(id: String) -> String {
 struct SuiteSettingsView {
     github_token_set: bool,
     dropbox_release_dir: Option<String>,
+    window_mode: &'static str,
+    browser_path: Option<String>,
+    /// The Chrome-family browser tool windows will use, if any.
+    browser_found: Option<String>,
+    browser_found_path: Option<String>,
 }
 
 #[tauri::command]
@@ -384,6 +409,10 @@ fn suite_settings(state: tauri::State<'_, AppState>) -> SuiteSettingsView {
     SuiteSettingsView {
         github_token_set: s.github_token.as_deref().map(|t| !t.is_empty()).unwrap_or(false),
         dropbox_release_dir: s.dropbox_release_dir.clone(),
+        window_mode: appwin::mode(s.window_mode.as_deref()),
+        browser_path: s.browser_path.clone(),
+        browser_found: appwin::find_browser(s.browser_path.as_deref()).map(|p| appwin::browser_name(&p)),
+        browser_found_path: appwin::find_browser(s.browser_path.as_deref()).map(|p| p.display().to_string()),
     }
 }
 
@@ -392,8 +421,14 @@ fn save_suite_settings(
     state: tauri::State<'_, AppState>,
     github_token: Option<String>,
     dropbox_release_dir: Option<String>,
+    window_mode: Option<String>,
+    browser_path: Option<String>,
 ) -> Result<(), String> {
     let mut s = state.settings.lock();
+    if let Some(m) = window_mode {
+        s.window_mode = Some(appwin::mode(Some(&m)).to_string());
+    }
+    s.browser_path = browser_path.filter(|p| !p.trim().is_empty());
     if let Some(t) = github_token {
         s.github_token = if t.trim().is_empty() { None } else { Some(t.trim().to_string()) };
     }

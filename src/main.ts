@@ -89,7 +89,7 @@ function tile(t: ToolView): string {
   const u = updates.get(t.id);
   const main = buttonsFor(t, u).find((b) => b.primary || b.disabled);
   const hasUpdate = !!(u?.newer && t.state !== "not_installed");
-  const label = t.kind === "link" ? "Opens in browser" : t.state === "external" ? "Running" : stateLabel(t);
+  const label = t.kind === "link" ? "Web app" : t.state === "external" ? "Running" : stateLabel(t);
   const prog = t.working ? progress.get(t.id) : null;
   return `<div class="app ${selected === t.id ? "sel" : ""} ${t.state === "running" ? "live" : ""}" data-sel="${t.id}" role="button" tabindex="0" aria-pressed="${selected === t.id}">
     <span class="app-ic">${iconSvg(t.id, t.name, 76)}${hasUpdate ? `<span class="badge" title="Update available">↑</span>` : ""}</span>
@@ -102,7 +102,7 @@ function tile(t: ToolView): string {
 /** Tile names short enough for one line; the panel shows the full name. */
 const SHORT: Record<string, string> = { tc: "RF generator", ids: "Ink (IDS)", nanovna: "NanoVNA" };
 
-const launchLabel = (l: string) => (l === "Open" || l === "Start" ? "Launch" : l === "Open in browser" ? "Open" : l);
+const launchLabel = (l: string) => (l === "Open" || l === "Start" ? "Launch" : l === "Open in browser" ? "Launch" : l);
 
 /** The selected tool, under the row: everything that is not the main action. */
 function panel(t: ToolView): string {
@@ -194,6 +194,17 @@ async function renderSettings() {
       <span class="row"><input id="dropbox" value="${esc(s.dropbox_release_dir ?? "")}" spellcheck="false"><button class="btn quiet" id="pick-dropbox">Choose…</button></span></label>
     <label class="field"><span>GitHub token<small>Only for private repositories such as HEATR. A free fine-grained token with read access to Contents is enough. ${s.github_token_set ? "A token is saved." : "None saved."}</small></span>
       <span class="row"><input id="token" type="password" placeholder="${s.github_token_set ? "•••••••• (leave empty to keep)" : "github_pat_…"}" autocomplete="off"></span></label>
+    <fieldset class="field"><span>Open tools in<small>${
+      s.browser_found
+        ? `Found ${esc(s.browser_found)} <span class="mono">${esc(s.browser_found_path)}</span>.`
+        : "No Chrome or Edge found on this computer: tools open in the suite's own window until one is installed."
+    }</small></span>
+      <label class="radio"><input type="radio" name="wmode" value="chrome" ${s.window_mode === "chrome" ? "checked" : ""}> Chrome app windows <small>Recommended. Each tool gets its own window on Chrome's engine, with Web Serial for the USB tools. Uses a separate profile, not your everyday browsing.</small></label>
+      <label class="radio"><input type="radio" name="wmode" value="suite" ${s.window_mode === "suite" ? "checked" : ""}> Suite windows <small>The system web engine (Safari's on the Mac, Edge's on Windows).</small></label>
+      <label class="radio"><input type="radio" name="wmode" value="browser" ${s.window_mode === "browser" ? "checked" : ""}> A tab in my default browser</label>
+    </fieldset>
+    <label class="field"><span>Browser to use<small>Optional. A Chrome, Edge, Chromium or Brave program, if the one found isn't the one you want.</small></span>
+      <span class="row"><input id="browser" value="${esc(s.browser_path ?? "")}" placeholder="${esc(s.browser_found_path ?? "")}" spellcheck="false"><button class="btn quiet" id="pick-browser">Choose…</button></span></label>
     <div class="tool-f"><button class="btn primary" id="save-suite">Save</button></div>
     <p class="muted">Everything the suite installs lives in <span class="mono">${esc(ov?.home)}</span>. Each tool keeps its previous version for one-click rollback.</p>
   </div>`;
@@ -201,9 +212,19 @@ async function renderSettings() {
     const p = await pickPath({ directory: true });
     if (typeof p === "string") ($("#dropbox") as HTMLInputElement).value = p;
   };
+  $("#pick-browser").onclick = async () => {
+    const p = await pickPath({ directory: false });
+    if (typeof p === "string") ($("#browser") as HTMLInputElement).value = p;
+  };
   $("#save-suite").onclick = async () => {
     const token = ($("#token") as HTMLInputElement).value;
-    await api.saveSuiteSettings(token ? token : null, ($("#dropbox") as HTMLInputElement).value || null);
+    const mode = document.querySelector<HTMLInputElement>('input[name="wmode"]:checked')?.value ?? "chrome";
+    await api.saveSuiteSettings(
+      token ? token : null,
+      ($("#dropbox") as HTMLInputElement).value || null,
+      mode,
+      ($("#browser") as HTMLInputElement).value || null,
+    );
     toast("Saved");
     renderSettings();
   };
@@ -253,9 +274,13 @@ async function act(action: Action | string, id: string) {
     case "open":
       return guarded(id, () => api.open(id));
     case "open-link":
-      return openUrl(t.url!);
+      return guarded(id, () => api.open(id));
     case "start":
-      return guarded(id, () => api.start(id), `${t.name} is running`);
+      // Launch: start the server, then open its window.
+      return guarded(id, async () => {
+        await api.start(id);
+        await api.open(id);
+      });
     case "stop":
       return guarded(id, () => api.stop(id));
     case "install":

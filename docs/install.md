@@ -21,6 +21,9 @@ Later updates of the suite itself are downloaded by the suite, not the browser, 
 
 ## First run
 
+Install Google Chrome (or use Microsoft Edge, which every Windows computer has). Tools open as Chrome app windows; the suite finds the browser by itself.
+
+
 1. Open **Settings** in the suite.
    - **Dropbox release folder**: the shared `RFAM Suite Releases` folder in GaTech Dropbox. This is where the RFAM Slicer comes from. Dropbox must be signed in and syncing on this computer.
    - **GitHub token**: only needed while HEATR's repository is private. A fine-grained token with read access to `mattlmccoy/heatr` contents is enough. It is stored only on this computer, readable by your user only.

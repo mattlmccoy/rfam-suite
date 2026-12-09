@@ -10,13 +10,22 @@ export const api = {
   rollback: (id: string) => invoke<string>("rollback", { id }),
   start: (id: string) => invoke<void>("start_tool", { id }),
   stop: (id: string, force = false) => invoke<void>("stop_tool", { id, force }),
-  open: (id: string) => invoke<void>("open_tool", { id }),
+  /** Opens the tool's window; answers where it opened ("Google Chrome", "suite", "browser"…). */
+  open: (id: string) => invoke<string>("open_tool", { id }),
   url: (id: string) => invoke<string>("tool_url", { id }),
   log: (id: string) => invoke<string>("tool_log", { id }),
   logPath: (id: string) => invoke<string>("log_path", { id }),
-  suiteSettings: () => invoke<{ github_token_set: boolean; dropbox_release_dir?: string | null }>("suite_settings"),
-  saveSuiteSettings: (githubToken: string | null, dropboxReleaseDir: string | null) =>
-    invoke<void>("save_suite_settings", { githubToken, dropboxReleaseDir }),
+  suiteSettings: () =>
+    invoke<{
+      github_token_set: boolean;
+      dropbox_release_dir?: string | null;
+      window_mode: "chrome" | "suite" | "browser";
+      browser_path?: string | null;
+      browser_found?: string | null;
+      browser_found_path?: string | null;
+    }>("suite_settings"),
+  saveSuiteSettings: (githubToken: string | null, dropboxReleaseDir: string | null, windowMode: string, browserPath: string | null) =>
+    invoke<void>("save_suite_settings", { githubToken, dropboxReleaseDir, windowMode, browserPath }),
   toolSettings: (id: string) => invoke<ToolSettings>("tool_settings", { id }),
   saveToolSettings: (id: string, settings: ToolSettings) => invoke<void>("save_tool_settings", { id, settings }),
   prereqs: (id: string) =>

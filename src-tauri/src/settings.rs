@@ -29,6 +29,12 @@ pub struct Settings {
     /// The private release folder in Dropbox (holds rfam-slicer/ and friends).
     #[serde(default)]
     pub dropbox_release_dir: Option<String>,
+    /// Where tools open: "chrome" (default: a Chrome/Edge app window), "suite" or "browser".
+    #[serde(default)]
+    pub window_mode: Option<String>,
+    /// A Chrome-family browser to use instead of the one found automatically.
+    #[serde(default)]
+    pub browser_path: Option<String>,
     #[serde(default)]
     pub tools: BTreeMap<String, ToolSettings>,
 }

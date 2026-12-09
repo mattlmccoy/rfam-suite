@@ -9,14 +9,15 @@ It is free to build and free to install. It runs on macOS (Apple silicon and Int
 | Simulate | HEATR (2D, 3D, FGM) | Local server on :8080, pinned (updates only when you choose) |
 | Grade and slice | RFAM Slicer (with the Meteor stager) | Local server on :8765, released through a private Dropbox folder |
 | Print | Vention printer interface (with Meteor) | Local operator on :8020 |
-| Print | IDS camera | Opens the web app in Chrome (Web Serial) |
+| Print | Ink delivery (IDS) | Opens the web app in a Chrome app window (Web Serial) |
 | Sinter | T&C power (CXN) | Local operator on :8010 |
 | Measure | FLIR studio | Local operator on :8000 |
-| Bench | NanoVNA | Opens the web app in Chrome |
+| Bench | NanoVNA | Opens the web app in a Chrome app window |
 
 ## How it works
 
 - The suite is a small Tauri 2 app (Rust, with a plain TypeScript UI). Each tool keeps its own repository and its own UI. The suite only installs a version, runs it on localhost and opens it in a window.
+- Tool windows are Chrome (or Edge) app windows: no tabs or address bar, Chrome's engine, and Web Serial for IDS and NanoVNA. They use a separate browser profile inside the suite's folder. Without Chrome or Edge, tools open in the suite's own window instead (Settings, Open tools in).
 - Every tool version is installed side by side under `<app data>/RFAM Suite/tools/<id>/versions/<version>/`, so **Roll back** is one click and instant.
 - Python environments are built with [uv](https://docs.astral.sh/uv/), which the suite downloads if it is missing. Nobody installs Python by hand.
 - Data you keep (HEATR outputs, slicer runs, printer jobs) lives in `tools/<id>/data/` and survives updates and rollbacks.
