@@ -402,6 +402,7 @@ struct SuiteSettingsView {
     dropbox_release_dir: Option<String>,
     window_mode: &'static str,
     browser_path: Option<String>,
+    stop_on_close: bool,
     /// The Chrome-family browser tool windows will use, if any.
     browser_found: Option<String>,
     browser_found_path: Option<String>,
@@ -415,6 +416,7 @@ fn suite_settings(state: tauri::State<'_, AppState>) -> SuiteSettingsView {
         dropbox_release_dir: s.dropbox_release_dir.clone(),
         window_mode: appwin::mode(s.window_mode.as_deref()),
         browser_path: s.browser_path.clone(),
+        stop_on_close: s.stop_on_close.unwrap_or(true),
         browser_found: appwin::find_browser(s.browser_path.as_deref()).map(|p| appwin::browser_name(&p)),
         browser_found_path: appwin::find_browser(s.browser_path.as_deref()).map(|p| p.display().to_string()),
     }
@@ -427,8 +429,12 @@ fn save_suite_settings(
     dropbox_release_dir: Option<String>,
     window_mode: Option<String>,
     browser_path: Option<String>,
+    stop_on_close: Option<bool>,
 ) -> Result<(), String> {
     let mut s = state.settings.lock();
+    if stop_on_close.is_some() {
+        s.stop_on_close = stop_on_close;
+    }
     if let Some(m) = window_mode {
         s.window_mode = Some(appwin::mode(Some(&m)).to_string());
     }
@@ -489,6 +495,53 @@ async fn check_prereqs(state: tauri::State<'_, AppState>, id: String) -> Result<
     .map_err(err)?
 }
 
+/// Grace period after a tool's window closes before the tool is stopped.
+const CLOSE_GRACE: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Stop tools whose window was open and has been closed for CLOSE_GRACE, unless they are busy.
+/// Only tools the suite started, and only once their window has been seen, so a tool started
+/// without a window (or adopted from before) is never stopped this way.
+fn stop_closed_tools(
+    handle: &tauri::AppHandle,
+    app: &App,
+    tools: &HashMap<String, Tool>,
+    s: &Settings,
+    seen: &mut HashMap<String, std::time::Instant>,
+) -> Vec<String> {
+    let mode = appwin::mode(s.window_mode.as_deref());
+    if mode == "browser" {
+        return Vec::new(); // a normal browser tab can't be watched
+    }
+    let mut stopped = Vec::new();
+    for t in tools.values() {
+        let Some(run) = &t.run else { continue };
+        if !app.sup.managed(&t.id) {
+            seen.remove(&t.id);
+            continue;
+        }
+        let url = format!("{}{}", busy::base_url(run.port), run.ui);
+        let open = handle.get_webview_window(&format!("tool-{}", t.id)).is_some()
+            || (mode == "chrome" && appwin::window_open(&url));
+        if open {
+            seen.insert(t.id.clone(), std::time::Instant::now());
+            continue;
+        }
+        let Some(last) = seen.get(&t.id) else { continue };
+        if last.elapsed() < CLOSE_GRACE || app.busy_ops.lock().contains(&t.id) {
+            continue;
+        }
+        if busy::busy_reasons(t).is_empty() {
+            runner::append_log(&t.id, "window closed; stopping");
+            if app.sup.stop(t, false).is_ok() {
+                stopped.push(t.id.clone());
+            }
+            seen.remove(&t.id);
+        }
+        // Busy: keep running; it is stopped once idle if the window is still closed.
+    }
+    stopped
+}
+
 pub fn run() {
     let catalog = model::builtin_catalog();
     let app: AppState = Arc::new(App {
@@ -512,12 +565,20 @@ pub fn run() {
             // Watch the tools: restart a tool that exits on its own, tell the UI what changed.
             let handle = a.handle().clone();
             let app = app.clone();
-            std::thread::spawn(move || loop {
-                std::thread::sleep(std::time::Duration::from_secs(3));
-                let s = app.settings.lock().clone();
-                let changed = app.sup.tick(&app.effective_tools(), &s);
-                if !changed.is_empty() {
-                    let _ = handle.emit("tools-changed", ());
+            std::thread::spawn(move || {
+                // When each tool's window was last seen open.
+                let mut seen: HashMap<String, std::time::Instant> = HashMap::new();
+                loop {
+                    std::thread::sleep(std::time::Duration::from_secs(3));
+                    let s = app.settings.lock().clone();
+                    let tools = app.effective_tools();
+                    let mut changed = app.sup.tick(&tools, &s);
+                    if s.stop_on_close.unwrap_or(true) {
+                        changed.extend(stop_closed_tools(&handle, &app, &tools, &s, &mut seen));
+                    }
+                    if !changed.is_empty() {
+                        let _ = handle.emit("tools-changed", ());
+                    }
                 }
             });
             Ok(())

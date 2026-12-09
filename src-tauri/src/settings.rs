@@ -35,6 +35,10 @@ pub struct Settings {
     /// A Chrome-family browser to use instead of the one found automatically.
     #[serde(default)]
     pub browser_path: Option<String>,
+    /// Stop a tool when its window has been closed for a little while (never while busy).
+    /// Missing = yes.
+    #[serde(default)]
+    pub stop_on_close: Option<bool>,
     #[serde(default)]
     pub tools: BTreeMap<String, ToolSettings>,
 }

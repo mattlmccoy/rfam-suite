@@ -134,6 +134,11 @@ fn find_window(url: &str) -> Result<Option<String>, ()> {
         .map(|t| t.id))
 }
 
+/// Is a window showing this address open in the suite's browser profile?
+pub fn window_open(url: &str) -> bool {
+    matches!(find_window(url), Ok(Some(_)))
+}
+
 fn activate(id: &str) -> bool {
     client()
         .get(format!("http://127.0.0.1:{DEBUG_PORT}/json/activate/{id}"))

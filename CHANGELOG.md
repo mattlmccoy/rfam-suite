@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- A Stop button on each running tile.
+- Closing a tool's window stops the tool after 15 seconds, never while it is busy (Settings can turn this off).
+
 ## 0.1.1
 
 - Plainer message when a tool's GitHub repository is private or the token can't read it.

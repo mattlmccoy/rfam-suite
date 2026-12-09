@@ -95,6 +95,7 @@ function tile(t: ToolView): string {
     <span class="app-ic">${iconSvg(t.id, t.name, 76)}${hasUpdate ? `<span class="badge" title="Update available">↑</span>` : ""}</span>
     <span class="app-name">${esc(SHORT[t.id] ?? t.name)}</span>
     <span class="app-st"><span class="dot ${dotClass(t)}"></span>${esc(prog ?? label)}</span>
+    ${t.state === "running" && !t.working ? `<button class="app-stop" data-act="stop" data-id="${t.id}" title="Stop ${esc(t.name)}" aria-label="Stop ${esc(t.name)}"><svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><rect x="2" y="2" width="8" height="8" rx="1.5" fill="currentColor"/></svg></button>` : ""}
     ${main ? `<button class="btn ${main.primary ? "primary" : ""} app-go" data-act="${main.action}" data-id="${t.id}" ${main.disabled ? "disabled" : ""}>${esc(launchLabel(main.label))}</button>` : `<span class="app-go muted">Not for this computer</span>`}
   </div>`;
 }
@@ -194,6 +195,7 @@ async function renderSettings() {
       <span class="row"><input id="dropbox" value="${esc(s.dropbox_release_dir ?? "")}" spellcheck="false"><button class="btn quiet" id="pick-dropbox">Choose…</button></span></label>
     <label class="field"><span>GitHub token<small>Only for private repositories such as HEATR. A free fine-grained token with read access to Contents is enough. ${s.github_token_set ? "A token is saved." : "None saved."}</small></span>
       <span class="row"><input id="token" type="password" placeholder="${s.github_token_set ? "•••••••• (leave empty to keep)" : "github_pat_…"}" autocomplete="off"></span></label>
+    <label class="radio"><input type="checkbox" id="stop-on-close" ${s.stop_on_close ? "checked" : ""}> Stop a tool when its window is closed <small>After 15 seconds, and never while it is printing, recording, sintering or running a job.</small></label>
     <fieldset class="field"><span>Open tools in<small>${
       s.browser_found
         ? `Found ${esc(s.browser_found)} <span class="mono">${esc(s.browser_found_path)}</span>.`
@@ -224,6 +226,7 @@ async function renderSettings() {
       ($("#dropbox") as HTMLInputElement).value || null,
       mode,
       ($("#browser") as HTMLInputElement).value || null,
+      ($("#stop-on-close") as HTMLInputElement).checked,
     );
     toast("Saved");
     renderSettings();

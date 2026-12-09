@@ -48,7 +48,7 @@ pub struct Supervisor {
     crashed: Mutex<HashMap<String, String>>,
 }
 
-fn append_log(id: &str, line: &str) {
+pub fn append_log(id: &str, line: &str) {
     let path = paths::log_file(id);
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);

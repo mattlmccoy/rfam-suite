@@ -21,11 +21,17 @@ export const api = {
       dropbox_release_dir?: string | null;
       window_mode: "chrome" | "suite" | "browser";
       browser_path?: string | null;
+      stop_on_close: boolean;
       browser_found?: string | null;
       browser_found_path?: string | null;
     }>("suite_settings"),
-  saveSuiteSettings: (githubToken: string | null, dropboxReleaseDir: string | null, windowMode: string, browserPath: string | null) =>
-    invoke<void>("save_suite_settings", { githubToken, dropboxReleaseDir, windowMode, browserPath }),
+  saveSuiteSettings: (
+    githubToken: string | null,
+    dropboxReleaseDir: string | null,
+    windowMode: string,
+    browserPath: string | null,
+    stopOnClose: boolean,
+  ) => invoke<void>("save_suite_settings", { githubToken, dropboxReleaseDir, windowMode, browserPath, stopOnClose }),
   toolSettings: (id: string) => invoke<ToolSettings>("tool_settings", { id }),
   saveToolSettings: (id: string, settings: ToolSettings) => invoke<void>("save_tool_settings", { id, settings }),
   prereqs: (id: string) =>
