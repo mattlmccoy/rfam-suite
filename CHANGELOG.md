@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+
+- Running HEATR or the slicer from a local checkout finds its own environment (such as HEATR's .venv312).
+- The slicer starts with `python -m slicer --port`, which opens no extra browser tab.
+- Releases publish themselves once every build is attached.
+
 ## 0.1.2
 
 - A Stop button on each running tile.

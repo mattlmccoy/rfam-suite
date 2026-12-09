@@ -124,4 +124,13 @@ jobs:
       - name: Publish the release (updates now reach every computer)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release edit "${{ needs.prepare.outputs.tag }}" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          ID: ${{ needs.prepare.outputs.release_id }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          R="$GITHUB_REPOSITORY"
+          # A draft has no tag yet, so publish it by id (this also creates the tag).
+          gh api -X PATCH "repos/$R/releases/$ID" -F draft=false -f tag_name="$TAG" -f make_latest=true --jq '.html_url'
+          # Remove leftover drafts of this or older versions (earlier failed runs).
+          for old in $(gh api "repos/$R/releases?per_page=100" --jq ".[] | select(.draft and .id != $ID) | .id"); do
+            echo "deleting leftover draft $old"; gh api -X DELETE "repos/$R/releases/$old"
+          done
