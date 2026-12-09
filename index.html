@@ -5,6 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>RFAM Suite</title>
     <link rel="stylesheet" href="/src/styles.css" />
+    <script>
+      // Apply the saved appearance before first paint (no dark flash on a light setting).
+      (function () {
+        var t = localStorage.getItem("rfam-theme") || "system";
+        var light = t === "light" || (t === "system" && matchMedia("(prefers-color-scheme: light)").matches);
+        document.documentElement.dataset.theme = light ? "light" : "dark";
+      })();
+    </script>
   </head>
   <body>
     <header class="top">
