@@ -1,0 +1,72 @@
+export type RunState = "not_installed" | "stopped" | "starting" | "running" | "external" | "crashed";
+
+export interface SettingDef {
+  key: string;
+  label: string;
+  help?: string | null;
+  env?: string | null;
+  arg?: string | null;
+  default?: string | null;
+  kind: string;
+  value: string;
+}
+
+export interface ToolView {
+  id: string;
+  name: string;
+  step: string;
+  kind: "operator" | "link";
+  summary: string;
+  note?: string | null;
+  url?: string | null;
+  supported: boolean;
+  pinned: boolean;
+  source: string;
+  port?: number | null;
+  state: RunState;
+  crash?: string | null;
+  current?: string | null;
+  previous?: string | null;
+  data_dir: string;
+  dev_path?: string | null;
+  hidden: boolean;
+  settings: SettingDef[];
+  has_prereqs: boolean;
+  working: boolean;
+}
+
+export interface StepDef {
+  id: string;
+  name: string;
+  summary: string;
+}
+
+export interface Overview {
+  steps: StepDef[];
+  tools: ToolView[];
+  platform: string;
+  home: string;
+}
+
+export interface Release {
+  version: string;
+  tag: string;
+  date?: string | null;
+  notes: string;
+  physics: boolean;
+}
+
+export interface UpdateInfo {
+  id: string;
+  current?: string | null;
+  latest?: Release | null;
+  newer: boolean;
+  error?: string | null;
+}
+
+export interface ToolSettings {
+  values: Record<string, string>;
+  data_dir?: string | null;
+  dev_path?: string | null;
+  hidden: boolean;
+}

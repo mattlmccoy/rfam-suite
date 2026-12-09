@@ -1,0 +1,605 @@
+//! RFAM Suite: one desktop launcher that installs, runs and updates the RFAM lab tools.
+
+mod busy;
+mod install;
+mod model;
+mod paths;
+mod runner;
+mod settings;
+mod sources;
+
+use model::{Catalog, Kind, Setting, StepDef, Tool};
+use parking_lot::Mutex;
+use runner::{RunState, Supervisor};
+use serde::{Deserialize, Serialize};
+use settings::{Settings, ToolSettings};
+use std::collections::HashMap;
+use std::sync::Arc;
+use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+
+struct App {
+    catalog: Catalog,
+    settings: Mutex<Settings>,
+    sup: Supervisor,
+    /// Tools with an install, update or rollback in progress.
+    busy_ops: Mutex<std::collections::HashSet<String>>,
+}
+
+type AppState = Arc<App>;
+
+impl App {
+    fn catalog_tool(&self, id: &str) -> Result<Tool, String> {
+        self.catalog
+            .tools
+            .iter()
+            .find(|t| t.id == id)
+            .cloned()
+            .ok_or_else(|| format!("unknown tool {id}"))
+    }
+    fn tool(&self, id: &str) -> Result<Tool, String> {
+        let t = self.catalog_tool(id)?;
+        Ok(install::effective_tool(&t, &self.settings.lock()))
+    }
+    fn effective_tools(&self) -> HashMap<String, Tool> {
+        let s = self.settings.lock().clone();
+        self.catalog
+            .tools
+            .iter()
+            .map(|t| (t.id.clone(), install::effective_tool(t, &s)))
+            .collect()
+    }
+}
+
+fn err<E: std::fmt::Display>(e: E) -> String {
+    format!("{e:#}")
+}
+
+#[derive(Serialize)]
+struct SettingView {
+    #[serde(flatten)]
+    def: Setting,
+    value: String,
+}
+
+#[derive(Serialize)]
+struct ToolView {
+    id: String,
+    name: String,
+    step: String,
+    kind: Kind,
+    summary: String,
+    note: Option<String>,
+    url: Option<String>,
+    supported: bool,
+    pinned: bool,
+    source: String,
+    port: Option<u16>,
+    state: RunState,
+    crash: Option<String>,
+    current: Option<String>,
+    previous: Option<String>,
+    data_dir: String,
+    dev_path: Option<String>,
+    hidden: bool,
+    settings: Vec<SettingView>,
+    has_prereqs: bool,
+    working: bool,
+}
+
+#[derive(Serialize)]
+struct Overview {
+    steps: Vec<StepDef>,
+    tools: Vec<ToolView>,
+    platform: &'static str,
+    home: String,
+}
+
+fn view(app: &App, t: &Tool, s: &Settings) -> ToolView {
+    let st = install::ToolState::load(&t.id);
+    let ts = s.tool(&t.id);
+    let source = match (&t.source.github, &t.source.dropbox) {
+        (_, Some(d)) => format!("Dropbox release folder / {d}"),
+        (Some(g), _) => format!("github.com/{g}"),
+        _ => t.url.clone().unwrap_or_default(),
+    };
+    ToolView {
+        id: t.id.clone(),
+        name: t.name.clone(),
+        step: t.step.clone(),
+        kind: t.kind.clone(),
+        summary: t.summary.clone(),
+        note: t.note.clone(),
+        url: t.url.clone(),
+        supported: t.supported_here(),
+        pinned: t.pinned,
+        source,
+        port: t.run.as_ref().map(|r| r.port),
+        state: app.sup.state(t, s),
+        crash: app.sup.crash_reason(&t.id),
+        current: if ts.dev_path.as_deref().map(|d| !d.trim().is_empty()).unwrap_or(false) {
+            Some("dev checkout".into())
+        } else {
+            st.current
+        },
+        previous: st.previous,
+        data_dir: s.data_dir(&t.id).to_string_lossy().into_owned(),
+        dev_path: ts.dev_path.clone(),
+        hidden: ts.hidden,
+        settings: t
+            .settings
+            .iter()
+            .map(|d| SettingView {
+                value: ts.values.get(&d.key).cloned().unwrap_or_default(),
+                def: d.clone(),
+            })
+            .collect(),
+        has_prereqs: !t.prereqs.is_empty(),
+        working: app.busy_ops.lock().contains(&t.id),
+    }
+}
+
+#[tauri::command]
+async fn overview(state: tauri::State<'_, AppState>) -> Result<Overview, String> {
+    let app = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let s = app.settings.lock().clone();
+        let tools = app.effective_tools();
+        let views = app
+            .catalog
+            .tools
+            .iter()
+            .map(|t| view(&app, tools.get(&t.id).unwrap_or(t), &s))
+            .collect();
+        Overview {
+            steps: app.catalog.steps.clone(),
+            tools: views,
+            platform: model::current_platform(),
+            home: paths::base().to_string_lossy().into_owned(),
+        }
+    })
+    .await
+    .map_err(err)
+}
+
+#[derive(Serialize)]
+struct UpdateInfo {
+    id: String,
+    current: Option<String>,
+    latest: Option<sources::Release>,
+    newer: bool,
+    error: Option<String>,
+}
+
+/// "Check for updates": the newest release of every installable tool.
+#[tauri::command]
+async fn check_updates(state: tauri::State<'_, AppState>) -> Result<Vec<UpdateInfo>, String> {
+    let app = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let s = app.settings.lock().clone();
+        let handles: Vec<_> = app
+            .catalog
+            .tools
+            .iter()
+            .filter(|t| t.kind == Kind::Operator && t.supported_here())
+            .cloned()
+            .map(|t| {
+                let s = s.clone();
+                std::thread::spawn(move || {
+                    let current = install::ToolState::load(&t.id).current;
+                    match sources::list_releases(&t, &s) {
+                        Ok(rels) => {
+                            let latest = rels.into_iter().next();
+                            let newer = match (&latest, &current) {
+                                (Some(l), Some(c)) => sources::version_from_tag(&l.version) > sources::version_from_tag(c),
+                                (Some(_), None) => false,
+                                _ => false,
+                            };
+                            UpdateInfo { id: t.id.clone(), current, latest, newer, error: None }
+                        }
+                        Err(e) => UpdateInfo { id: t.id.clone(), current, latest: None, newer: false, error: Some(err(e)) },
+                    }
+                })
+            })
+            .collect();
+        handles.into_iter().filter_map(|h| h.join().ok()).collect()
+    })
+    .await
+    .map_err(err)
+}
+
+#[tauri::command]
+async fn releases(state: tauri::State<'_, AppState>, id: String) -> Result<Vec<sources::Release>, String> {
+    let app = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let t = app.catalog_tool(&id)?;
+        let s = app.settings.lock().clone();
+        sources::list_releases(&t, &s).map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
+/// Install `version` (newest when empty) and switch to it. A running tool is stopped and
+/// restarted on the new version; if it will not start, the previous version is restored.
+#[tauri::command]
+async fn install_version(
+    window: tauri::Window,
+    state: tauri::State<'_, AppState>,
+    id: String,
+    version: Option<String>,
+    confirm_physics: bool,
+) -> Result<String, String> {
+    let app = state.inner().clone();
+    if !app.busy_ops.lock().insert(id.clone()) {
+        return Err("Already working on this tool".into());
+    }
+    let w = window.clone();
+    let id2 = id.clone();
+    let res = tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
+        let log = |line: &str| {
+            let _ = w.emit("tool-progress", (id2.clone(), line.to_string()));
+        };
+        let cat = app.catalog_tool(&id2)?;
+        let s = app.settings.lock().clone();
+        let rels = sources::list_releases(&cat, &s).map_err(err)?;
+        let rel = match &version {
+            Some(v) => rels.into_iter().find(|r| &r.version == v),
+            None => rels.into_iter().next(),
+        }
+        .ok_or("No matching release found")?;
+        if cat.pinned && rel.physics && !confirm_physics {
+            return Err(format!(
+                "PHYSICS: {} {} is marked as a physics change and may change results. Confirm to install.",
+                cat.name, rel.version
+            ));
+        }
+        install::install_release(&cat, &rel, &s, &log).map_err(err)?;
+
+        let before = install::ToolState::load(&id2);
+        let running_tool = app.tool(&id2)?;
+        let was_running = app.sup.managed(&id2);
+        if was_running {
+            log("Stopping the running version");
+            app.sup.stop(&running_tool, false).map_err(err)?;
+        }
+        install::activate(&id2, &rel.version).map_err(err)?;
+        if was_running {
+            let t = app.tool(&id2)?;
+            log("Starting the new version");
+            let started = app.sup.start(&t, &s).and_then(|_| app.sup.wait_ready(&t));
+            if let Err(e) = started {
+                log("The new version did not start; going back to the previous one");
+                let _ = app.sup.stop(&t, true);
+                if let Some(prev) = before.current {
+                    let _ = install::activate(&id2, &prev);
+                    let t = app.tool(&id2)?;
+                    let _ = app.sup.start(&t, &s);
+                }
+                return Err(err(e));
+            }
+        }
+        Ok(rel.version)
+    })
+    .await
+    .map_err(err)
+    .and_then(|r| r);
+    state.busy_ops.lock().remove(&id);
+    let _ = window.emit("tools-changed", ());
+    res
+}
+
+#[tauri::command]
+async fn rollback(state: tauri::State<'_, AppState>, id: String) -> Result<String, String> {
+    let app = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let s = app.settings.lock().clone();
+        let t = app.tool(&id)?;
+        let was_running = app.sup.managed(&id);
+        if was_running {
+            app.sup.stop(&t, false).map_err(err)?;
+        }
+        let v = install::rollback(&id).map_err(err)?;
+        if was_running {
+            let t = app.tool(&id)?;
+            app.sup.start(&t, &s).map_err(err)?;
+        }
+        Ok(v)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
+async fn start_tool(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let app = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let s = app.settings.lock().clone();
+        let t = app.tool(&id)?;
+        app.sup.clear_crash(&id);
+        app.sup.start(&t, &s).map_err(err)?;
+        app.sup.wait_ready(&t).map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
+async fn stop_tool(state: tauri::State<'_, AppState>, id: String, force: bool) -> Result<(), String> {
+    let app = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let t = app.tool(&id)?;
+        app.sup.stop(&t, force).map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
+async fn open_tool(handle: tauri::AppHandle, state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let t = state.tool(&id)?;
+    let run = t.run.as_ref().ok_or("nothing to open")?;
+    let label = format!("tool-{id}");
+    if let Some(w) = handle.get_webview_window(&label) {
+        let _ = w.unminimize();
+        return w.set_focus().map_err(err);
+    }
+    let url = format!("{}{}", busy::base_url(run.port), run.ui);
+    WebviewWindowBuilder::new(&handle, label, WebviewUrl::External(url.parse().map_err(err)?))
+        .title(&t.name)
+        .inner_size(1440.0, 900.0)
+        .min_inner_size(800.0, 560.0)
+        .build()
+        .map_err(err)?;
+    Ok(())
+}
+
+#[tauri::command]
+fn tool_url(state: tauri::State<'_, AppState>, id: String) -> Result<String, String> {
+    let t = state.tool(&id)?;
+    if let Some(run) = &t.run {
+        return Ok(format!("{}{}", busy::base_url(run.port), run.ui));
+    }
+    t.url.ok_or_else(|| "no address".into())
+}
+
+#[tauri::command]
+fn tool_log(id: String) -> String {
+    runner::log_tail(&id, 400)
+}
+
+#[tauri::command]
+fn log_path(id: String) -> String {
+    paths::log_file(&id).to_string_lossy().into_owned()
+}
+
+#[derive(Serialize, Deserialize)]
+struct SuiteSettingsView {
+    github_token_set: bool,
+    dropbox_release_dir: Option<String>,
+}
+
+#[tauri::command]
+fn suite_settings(state: tauri::State<'_, AppState>) -> SuiteSettingsView {
+    let s = state.settings.lock();
+    SuiteSettingsView {
+        github_token_set: s.github_token.as_deref().map(|t| !t.is_empty()).unwrap_or(false),
+        dropbox_release_dir: s.dropbox_release_dir.clone(),
+    }
+}
+
+#[tauri::command]
+fn save_suite_settings(
+    state: tauri::State<'_, AppState>,
+    github_token: Option<String>,
+    dropbox_release_dir: Option<String>,
+) -> Result<(), String> {
+    let mut s = state.settings.lock();
+    if let Some(t) = github_token {
+        s.github_token = if t.trim().is_empty() { None } else { Some(t.trim().to_string()) };
+    }
+    s.dropbox_release_dir = dropbox_release_dir.filter(|d| !d.trim().is_empty());
+    s.save().map_err(err)
+}
+
+#[tauri::command]
+fn save_tool_settings(state: tauri::State<'_, AppState>, id: String, settings: ToolSettings) -> Result<(), String> {
+    state.catalog_tool(&id)?;
+    let mut s = state.settings.lock();
+    s.tools.insert(id, settings);
+    s.save().map_err(err)
+}
+
+#[tauri::command]
+fn tool_settings(state: tauri::State<'_, AppState>, id: String) -> ToolSettings {
+    state.settings.lock().tool(&id)
+}
+
+#[derive(Serialize)]
+struct PrereqResult {
+    label: String,
+    ok: bool,
+    output: String,
+    help_url: Option<String>,
+}
+
+#[tauri::command]
+async fn check_prereqs(state: tauri::State<'_, AppState>, id: String) -> Result<Vec<PrereqResult>, String> {
+    let app = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let s = app.settings.lock().clone();
+        let t = app.tool(&id)?;
+        let root = install::active_root(&id, &s).ok_or("Install the tool first")?;
+        Ok(t.prereqs
+            .iter()
+            .map(|p| {
+                let prog = install::resolve_program(&t, &root, &p.check[0]);
+                let out = install::hide_console(std::process::Command::new(prog).args(&p.check[1..]).current_dir(&root)).output();
+                match out {
+                    Ok(o) => PrereqResult {
+                        label: p.label.clone(),
+                        ok: o.status.success(),
+                        output: format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)),
+                        help_url: p.help_url.clone(),
+                    },
+                    Err(e) => PrereqResult { label: p.label.clone(), ok: false, output: err(e), help_url: p.help_url.clone() },
+                }
+            })
+            .collect())
+    })
+    .await
+    .map_err(err)?
+}
+
+pub fn run() {
+    let catalog = model::builtin_catalog();
+    let app: AppState = Arc::new(App {
+        catalog,
+        settings: Mutex::new(Settings::load()),
+        sup: Supervisor::default(),
+        busy_ops: Mutex::new(Default::default()),
+    });
+    {
+        let tools: Vec<Tool> = app.effective_tools().into_values().collect();
+        app.sup.adopt(&tools);
+    }
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .manage(app.clone())
+        .setup(move |a| {
+            // Watch the tools: restart a tool that exits on its own, tell the UI what changed.
+            let handle = a.handle().clone();
+            let app = app.clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                let s = app.settings.lock().clone();
+                let changed = app.sup.tick(&app.effective_tools(), &s);
+                if !changed.is_empty() {
+                    let _ = handle.emit("tools-changed", ());
+                }
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            overview,
+            check_updates,
+            releases,
+            install_version,
+            rollback,
+            start_tool,
+            stop_tool,
+            open_tool,
+            tool_url,
+            tool_log,
+            log_path,
+            suite_settings,
+            save_suite_settings,
+            save_tool_settings,
+            tool_settings,
+            check_prereqs
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building RFAM Suite")
+        .run(|handle, event| {
+            if let tauri::RunEvent::ExitRequested { .. } = event {
+                let app = handle.state::<AppState>();
+                let left = app.sup.shutdown(&app.effective_tools());
+                if !left.is_empty() {
+                    eprintln!("left running because busy: {}", left.join(", "));
+                }
+            }
+        });
+}
+
+/// End-to-end check against a real tool: publish a checkout to a fake Dropbox folder, install
+/// it, start it, ask whether it is busy, stop it, update to a second version, roll back.
+/// Needs network for `uv`. Run with:
+/// `RFAM_E2E_REPO=/path/to/vention-printer-interface cargo test e2e -- --ignored --nocapture`
+#[cfg(test)]
+mod e2e {
+    use super::*;
+    use std::io::Write;
+    use std::path::Path;
+
+    fn zip_dir(src: &Path, out: &Path) {
+        let files = std::process::Command::new("git")
+            .args(["ls-files"])
+            .current_dir(src)
+            .output()
+            .unwrap();
+        let mut w = zip::ZipWriter::new(std::fs::File::create(out).unwrap());
+        let o = zip::write::SimpleFileOptions::default();
+        for f in String::from_utf8_lossy(&files.stdout).lines() {
+            let p = src.join(f);
+            if !p.is_file() {
+                continue;
+            }
+            w.start_file(format!("pkg/{f}"), o).unwrap();
+            w.write_all(&std::fs::read(p).unwrap()).unwrap();
+        }
+        w.finish().unwrap();
+    }
+
+    fn publish(root: &Path, zip: &Path, versions: &[&str]) {
+        let dir = root.join("vpi");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut rels = Vec::new();
+        for v in versions {
+            let name = format!("vpi-{v}.zip");
+            std::fs::copy(zip, dir.join(&name)).unwrap();
+            rels.push(serde_json::json!({"version": v, "file": name}));
+        }
+        std::fs::write(dir.join("index.json"), serde_json::json!({"releases": rels}).to_string()).unwrap();
+    }
+
+    #[test]
+    #[ignore]
+    fn e2e_install_start_busy_stop_update_rollback() {
+        let repo = std::env::var("RFAM_E2E_REPO").expect("set RFAM_E2E_REPO");
+        let home = std::env::temp_dir().join(format!("rfam-e2e-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::env::set_var("RFAM_SUITE_HOME", home.join("suite"));
+        let drop = home.join("dropbox");
+        let zip = home.join("src.zip");
+        std::fs::create_dir_all(&home).unwrap();
+        zip_dir(Path::new(&repo), &zip);
+        publish(&drop, &zip, &["0.25.0"]);
+
+        let mut tool = model::builtin_catalog().tools.into_iter().find(|t| t.id == "vpi").unwrap();
+        tool.source = model::Source { github: None, asset: None, dropbox: Some("vpi".into()) };
+        let mut s = Settings::default();
+        s.dropbox_release_dir = Some(drop.to_string_lossy().into());
+        let log = |l: &str| println!("  | {l}");
+
+        let rels = sources::list_releases(&tool, &s).unwrap();
+        install::install_release(&tool, &rels[0], &s, &log).unwrap();
+        install::activate("vpi", "0.25.0").unwrap();
+
+        let sup = Supervisor::default();
+        let t = install::effective_tool(&tool, &s);
+        assert_eq!(sup.state(&t, &s), RunState::Stopped);
+        sup.start(&t, &s).unwrap();
+        sup.wait_ready(&t).unwrap();
+        assert_eq!(sup.state(&t, &s), RunState::Running);
+        let reasons = busy::busy_reasons(&t);
+        println!("busy reasons when idle: {reasons:?}");
+        assert!(reasons.is_empty(), "an idle simulator must not read as busy: {reasons:?}");
+
+        // A second release appears: install it while the first keeps running, then switch.
+        publish(&drop, &zip, &["0.25.0", "0.26.0"]);
+        let rels = sources::list_releases(&tool, &s).unwrap();
+        assert_eq!(rels[0].version, "0.26.0");
+        install::install_release(&tool, &rels[0], &s, &log).unwrap();
+        sup.stop(&t, false).unwrap();
+        install::activate("vpi", "0.26.0").unwrap();
+        sup.start(&t, &s).unwrap();
+        sup.wait_ready(&t).unwrap();
+        sup.stop(&t, false).unwrap();
+        assert_eq!(install::rollback("vpi").unwrap(), "0.25.0");
+        assert!(!busy::port_in_use(8020));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+}

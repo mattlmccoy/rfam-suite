@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RFAM Suite</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="top-in">
+        <div class="logo">RFAM Suite <span id="suite-version" class="mono"></span></div>
+        <nav class="tabs" role="tablist">
+          <button class="tab" role="tab" data-tab="tools" aria-selected="true">Tools</button>
+          <button class="tab" role="tab" data-tab="settings" aria-selected="false">Settings</button>
+        </nav>
+        <div class="top-r">
+          <span id="checked" class="ctx"></span>
+          <button id="check" class="btn">Check for updates</button>
+        </div>
+      </div>
+    </header>
+    <main class="main">
+      <section id="updates" class="updates" hidden></section>
+      <section id="running" class="running" hidden></section>
+      <section id="tools-tab" class="ladder" aria-live="polite"></section>
+      <section id="settings-tab" hidden></section>
+      <p id="toast" class="toast" role="status" hidden></p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

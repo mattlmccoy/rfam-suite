@@ -1,0 +1,412 @@
+import { listen } from "@tauri-apps/api/event";
+import { getVersion } from "@tauri-apps/api/app";
+import { openUrl, openPath, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { ask, open as pickPath } from "@tauri-apps/plugin-dialog";
+import { check as checkSuiteUpdate, type Update } from "@tauri-apps/plugin-updater";
+import { relaunch } from "@tauri-apps/plugin-process";
+import { api } from "./api.ts";
+import type { Overview, ToolView, UpdateInfo } from "./types.ts";
+import { buttonsFor, dotClass, groupBySteps, stateLabel, updateAllCandidates, type Action } from "./view.ts";
+
+const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
+const esc = (s: unknown) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+let ov: Overview | null = null;
+let updates = new Map<string, UpdateInfo>();
+let suiteUpdate: Update | null = null;
+const open = new Set<string>(); // cards with their details shown
+const progress = new Map<string, string>(); // last install line per tool
+let tab: "tools" | "settings" = "tools";
+const logsOpen = new Set<string>(); // log panels kept open across refreshes
+let editing = false; // unsaved typing in a details panel: don't redraw over it
+
+function toast(msg: string, ms = 6000) {
+  const t = $("#toast");
+  t.textContent = msg;
+  t.hidden = false;
+  clearTimeout((toast as any).h);
+  (toast as any).h = setTimeout(() => (t.hidden = true), ms);
+}
+
+async function refresh() {
+  ov = await api.overview();
+  render();
+}
+
+// ------------------------------------------------------------------------------- rendering
+
+function render() {
+  if (!ov) return;
+  $("#tools-tab").hidden = tab !== "tools";
+  $("#settings-tab").hidden = tab !== "settings";
+  document.querySelectorAll<HTMLButtonElement>(".tab").forEach((b) =>
+    b.setAttribute("aria-selected", String(b.dataset.tab === tab)),
+  );
+  renderUpdates();
+  renderRunning();
+  if (tab === "tools" && !editing) {
+    renderTools();
+    for (const id of logsOpen) fillLog(id);
+  }
+}
+
+function renderUpdates() {
+  const el = $("#updates");
+  if (!ov) return;
+  const cands = updateAllCandidates(ov.tools, updates);
+  const pinned = ov.tools.filter((t) => t.pinned && updates.get(t.id)?.newer);
+  const parts: string[] = [];
+  if (suiteUpdate) {
+    parts.push(`<div class="upd-row"><span><b>RFAM Suite ${esc(suiteUpdate.version)}</b> is available.</span>
+      <button class="btn primary" data-suite-update>Update the suite and restart</button></div>`);
+  }
+  if (cands.length) {
+    const list = cands.map((t) => `${esc(t.name)} <span class="mono">${esc(t.current)} → ${esc(updates.get(t.id)!.latest!.version)}</span>`).join(", ");
+    parts.push(`<div class="upd-row"><span>${list}</span><button class="btn primary" data-update-all>Update ${cands.length === 1 ? "" : "all "}(${cands.length})</button></div>`);
+  }
+  for (const t of pinned) {
+    parts.push(`<div class="upd-row"><span>${esc(t.name)} <span class="mono">${esc(t.current)} → ${esc(updates.get(t.id)!.latest!.version)}</span>
+      <span class="muted">is pinned: it updates only from its own card, so results never change by surprise.</span></span></div>`);
+  }
+  const errs = [...updates.values()].filter((u) => u.error);
+  for (const u of errs) {
+    const name = ov.tools.find((t) => t.id === u.id)?.name ?? u.id;
+    parts.push(`<div class="upd-row muted">${esc(name)}: ${esc(u.error)}</div>`);
+  }
+  el.innerHTML = parts.join("");
+  el.hidden = parts.length === 0;
+}
+
+function renderRunning() {
+  const el = $("#running");
+  const live = ov!.tools.filter((t) => t.state === "running" || t.state === "external");
+  el.hidden = live.length === 0;
+  el.innerHTML =
+    `<b>Running</b>` +
+    live
+      .map((t) => `<a href="#" data-act="open" data-id="${t.id}"><span class="dot ${dotClass(t)}"></span>${esc(t.name)}<span class="mono muted">:${t.port}</span></a>`)
+      .join("");
+}
+
+function card(t: ToolView): string {
+  const u = updates.get(t.id);
+  const btns = buttonsFor(t, u)
+    .map((b) => `<button class="btn ${b.primary ? "primary" : ""} ${b.quiet ? "quiet" : ""} ${b.action === "update" ? "accent" : ""}"
+      data-act="${b.action}" data-id="${t.id}" ${b.disabled ? "disabled" : ""}>${esc(b.label)}</button>`)
+    .join("");
+  const version = t.kind === "link" ? "web" : t.current ?? "";
+  const prog = progress.get(t.id);
+  return `<article class="tool ${t.state === "running" ? "primary-tool" : ""}">
+    <div class="tool-h"><b><span class="dot ${dotClass(t)}" title="${esc(stateLabel(t))}"></span>${esc(t.name)}</b>
+      <small>${esc(version)}${t.pinned ? " · pinned" : ""}</small></div>
+    <p>${esc(t.summary)}</p>
+    ${t.note ? `<p class="note">${esc(t.note)}</p>` : ""}
+    ${t.state === "crashed" && t.crash ? `<pre class="crash">${esc(t.crash)}</pre>` : ""}
+    ${t.working && prog ? `<p class="prog mono">${esc(prog)}</p>` : ""}
+    <div class="tool-f">${btns}
+      ${t.kind === "operator" && t.supported ? `<button class="btn quiet more" data-act="more" data-id="${t.id}" aria-expanded="${open.has(t.id)}">${open.has(t.id) ? "Less" : "Details"}</button>` : ""}
+      <span class="meta">${esc(stateLabel(t))}</span></div>
+    ${open.has(t.id) ? details(t) : ""}
+  </article>`;
+}
+
+function details(t: ToolView): string {
+  const settings = t.settings
+    .map((s) => `<label class="field"><span>${esc(s.label)}${s.help ? `<small>${esc(s.help)}</small>` : ""}</span>
+      <span class="row"><input data-setting="${esc(s.key)}" data-id="${t.id}" value="${esc(s.value)}" placeholder="${esc(s.default ?? "")}" spellcheck="false">
+      ${s.kind !== "text" ? `<button class="btn quiet" data-pick="${s.kind}" data-for="${esc(s.key)}" data-id="${t.id}">Choose…</button>` : ""}</span></label>`)
+    .join("");
+  return `<div class="details">
+    <dl>
+      <dt>Version</dt><dd class="mono">${esc(t.current ?? "none")}${t.previous ? ` <button class="btn quiet" data-act2="rollback" data-id="${t.id}">Go back to ${esc(t.previous)}</button>` : ""}
+        <button class="btn quiet" data-act2="versions" data-id="${t.id}">Other versions…</button></dd>
+      <dt>Source</dt><dd class="mono">${esc(t.source)}</dd>
+      ${t.port ? `<dt>Address</dt><dd class="mono">http://127.0.0.1:${t.port} <button class="btn quiet" data-act2="browser" data-id="${t.id}">Open in browser</button></dd>` : ""}
+      <dt>Data folder</dt><dd class="mono">${esc(t.data_dir)} <button class="btn quiet" data-act2="reveal" data-path="${esc(t.data_dir)}">Show</button></dd>
+    </dl>
+    <div class="versions" id="versions-${t.id}"></div>
+    ${settings}
+    <label class="field"><span>Data folder<small>Results and recordings. Point it at existing data on computers that already have runs.</small></span>
+      <span class="row"><input data-toolfield="data_dir" data-id="${t.id}" value="${esc(t.data_dir)}" spellcheck="false">
+      <button class="btn quiet" data-pick="folder" data-for="@data_dir" data-id="${t.id}">Choose…</button></span></label>
+    <label class="field"><span>Run from a local checkout<small>For development: runs this folder instead of the installed version. Leave empty normally.</small></span>
+      <span class="row"><input data-toolfield="dev_path" data-id="${t.id}" value="${esc(t.dev_path ?? "")}" spellcheck="false">
+      <button class="btn quiet" data-pick="folder" data-for="@dev_path" data-id="${t.id}">Choose…</button></span></label>
+    <div class="tool-f">
+      <button class="btn" data-act2="save" data-id="${t.id}">Save settings</button>
+      ${t.has_prereqs ? `<button class="btn quiet" data-act2="prereqs" data-id="${t.id}">Check prerequisites</button>` : ""}
+      <button class="btn quiet" data-act2="log" data-id="${t.id}">Log</button>
+      ${t.state === "running" ? `<button class="btn quiet" data-act2="force-stop" data-id="${t.id}">Force stop</button>` : ""}
+      <button class="btn quiet" data-act2="hide" data-id="${t.id}">Hide on this computer</button>
+    </div>
+    <pre class="log" id="log-${t.id}" hidden></pre>
+  </div>`;
+}
+
+function renderTools() {
+  const groups = groupBySteps(ov!.steps.map((s) => s.id), ov!.tools);
+  const hidden = ov!.tools.filter((t) => t.hidden);
+  $("#tools-tab").innerHTML =
+    ov!.steps
+      .filter((s) => (groups.get(s.id) ?? []).length)
+      .map((s, i) => `<div class="step">
+        <div class="step-l"><span class="step-n">${i + 1}</span><h2>${esc(s.name)}</h2><p>${esc(s.summary)}</p></div>
+        <div class="tools">${groups.get(s.id)!.map(card).join("")}</div></div>`)
+      .join("") +
+    (hidden.length
+      ? `<p class="muted hiddenlist">Hidden here: ${hidden.map((t) => `<button class="btn quiet" data-act2="unhide" data-id="${t.id}">${esc(t.name)}</button>`).join(" ")}</p>`
+      : "");
+}
+
+async function renderSettings() {
+  const s = await api.suiteSettings();
+  $("#settings-tab").innerHTML = `<div class="settings">
+    <h1>Settings</h1>
+    <label class="field"><span>Dropbox release folder<small>Where private tools (the RFAM Slicer) are published. Pick the same shared folder on every computer.</small></span>
+      <span class="row"><input id="dropbox" value="${esc(s.dropbox_release_dir ?? "")}" spellcheck="false"><button class="btn quiet" id="pick-dropbox">Choose…</button></span></label>
+    <label class="field"><span>GitHub token<small>Only for private repositories such as HEATR. A free fine-grained token with read access to Contents is enough. ${s.github_token_set ? "A token is saved." : "None saved."}</small></span>
+      <span class="row"><input id="token" type="password" placeholder="${s.github_token_set ? "•••••••• (leave empty to keep)" : "github_pat_…"}" autocomplete="off"></span></label>
+    <div class="tool-f"><button class="btn primary" id="save-suite">Save</button></div>
+    <p class="muted">Everything the suite installs lives in <span class="mono">${esc(ov?.home)}</span>. Each tool keeps its previous version for one-click rollback.</p>
+  </div>`;
+  $("#pick-dropbox").onclick = async () => {
+    const p = await pickPath({ directory: true });
+    if (typeof p === "string") ($("#dropbox") as HTMLInputElement).value = p;
+  };
+  $("#save-suite").onclick = async () => {
+    const token = ($("#token") as HTMLInputElement).value;
+    await api.saveSuiteSettings(token ? token : null, ($("#dropbox") as HTMLInputElement).value || null);
+    toast("Saved");
+    renderSettings();
+  };
+}
+
+// ------------------------------------------------------------------------------- actions
+
+async function guarded(id: string, fn: () => Promise<unknown>, done?: string) {
+  try {
+    await fn();
+    if (done) toast(done);
+  } catch (e) {
+    toast(String(e), 12000);
+  } finally {
+    progress.delete(id);
+    await refresh();
+  }
+}
+
+async function installOrUpdate(id: string, version: string | null) {
+  const t = ov!.tools.find((x) => x.id === id)!;
+  progress.set(id, "Starting…");
+  const p = refresh();
+  try {
+    await p;
+    const v = await api.install(id, version);
+    toast(`${t.name} ${v} is ready`);
+  } catch (e) {
+    const msg = String(e);
+    if (msg.startsWith("PHYSICS:")) {
+      const ok = await ask(`${msg.slice(8).trim()}\n\nInstall it anyway? The current version stays available to go back to.`, {
+        title: `${t.name}: physics change`, kind: "warning",
+      });
+      if (ok) return guarded(id, () => api.install(id, version, true), `${t.name} updated`);
+    } else {
+      toast(msg, 15000);
+    }
+  } finally {
+    progress.delete(id);
+    await refresh();
+  }
+}
+
+async function act(action: Action | string, id: string) {
+  const t = ov!.tools.find((x) => x.id === id)!;
+  switch (action) {
+    case "open":
+      return guarded(id, () => api.open(id));
+    case "open-link":
+      return openUrl(t.url!);
+    case "start":
+      return guarded(id, () => api.start(id), `${t.name} is running`);
+    case "stop":
+      return guarded(id, () => api.stop(id));
+    case "install":
+      return installOrUpdate(id, null);
+    case "update":
+      return installOrUpdate(id, updates.get(id)?.latest?.version ?? null);
+    case "log":
+      open.add(id);
+      logsOpen.add(id);
+      return render();
+    case "more":
+      if (open.has(id)) {
+        open.delete(id);
+        logsOpen.delete(id);
+        editing = false;
+      } else open.add(id);
+      return render();
+  }
+}
+
+async function fillLog(id: string) {
+  const el = document.getElementById(`log-${id}`);
+  if (!el) return;
+  el.hidden = false;
+  const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 8;
+  el.textContent = (await api.log(id)) || "(empty)";
+  if (atEnd) el.scrollTop = el.scrollHeight;
+}
+
+async function showLog(id: string) {
+  if (logsOpen.has(id)) {
+    logsOpen.delete(id);
+    const el = document.getElementById(`log-${id}`);
+    if (el) el.hidden = true;
+  } else {
+    logsOpen.add(id);
+    await fillLog(id);
+  }
+}
+
+async function act2(a: string, el: HTMLElement) {
+  const id = el.dataset.id!;
+  switch (a) {
+    case "rollback":
+      return guarded(id, () => api.rollback(id), "Switched back");
+    case "browser":
+      return openUrl(await api.url(id));
+    case "reveal":
+      return revealItemInDir(el.dataset.path!).catch(() => openPath(el.dataset.path!));
+    case "log":
+      return showLog(id);
+    case "force-stop": {
+      const ok = await ask("Force stop ignores work in progress (a print, a recording, RF on). Stop anyway?", { kind: "warning" });
+      if (ok) return guarded(id, () => api.stop(id, true));
+      return;
+    }
+    case "save":
+      editing = false;
+      return guarded(id, () => saveToolSettings(id), "Saved. Restart the tool to apply.");
+    case "hide":
+    case "unhide": {
+      const s = await api.toolSettings(id);
+      s.hidden = a === "hide";
+      return guarded(id, () => api.saveToolSettings(id, s));
+    }
+    case "prereqs": {
+      const res = await api.prereqs(id).catch((e) => [{ label: "Check", ok: false, output: String(e), help_url: null }]);
+      const log = document.getElementById(`log-${id}`)!;
+      log.hidden = false;
+      log.textContent = res.map((r) => `${r.ok ? "OK " : "MISSING "} ${r.label}\n${r.output}${r.help_url ? `\nDownload: ${r.help_url}` : ""}`).join("\n\n");
+      return;
+    }
+    case "versions": {
+      const box = document.getElementById(`versions-${id}`)!;
+      box.innerHTML = `<p class="muted">Loading…</p>`;
+      try {
+        const rels = await api.releases(id);
+        box.innerHTML = rels.length
+          ? rels.slice(0, 10).map((r) => `<div class="ver"><span class="mono">${esc(r.version)}</span>
+              <span class="muted">${esc((r.date ?? "").slice(0, 10))}${r.physics ? " · physics change" : ""}</span>
+              <button class="btn quiet" data-installv="${esc(r.version)}" data-id="${id}">Install this version</button></div>`).join("")
+          : `<p class="muted">No releases published yet.</p>`;
+      } catch (e) {
+        box.innerHTML = `<p class="muted">${esc(e)}</p>`;
+      }
+      return;
+    }
+  }
+}
+
+async function saveToolSettings(id: string) {
+  const s = await api.toolSettings(id);
+  document.querySelectorAll<HTMLInputElement>(`input[data-id="${id}"][data-setting]`).forEach((i) => {
+    s.values[i.dataset.setting!] = i.value.trim();
+  });
+  const data = document.querySelector<HTMLInputElement>(`input[data-id="${id}"][data-toolfield="data_dir"]`)?.value.trim();
+  const dev = document.querySelector<HTMLInputElement>(`input[data-id="${id}"][data-toolfield="dev_path"]`)?.value.trim();
+  const tool = ov!.tools.find((t) => t.id === id)!;
+  s.data_dir = data && data !== tool.data_dir ? data : s.data_dir;
+  s.dev_path = dev || null;
+  await api.saveToolSettings(id, s);
+}
+
+async function checkAll() {
+  const btn = $("#check") as HTMLButtonElement;
+  btn.disabled = true;
+  btn.textContent = "Checking…";
+  try {
+    const [tools, suite] = await Promise.all([
+      api.checkUpdates(),
+      checkSuiteUpdate().catch(() => null),
+    ]);
+    updates = new Map(tools.map((u) => [u.id, u]));
+    suiteUpdate = suite ?? null;
+    $("#checked").textContent = `Checked ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+    const n = [...updates.values()].filter((u) => u.newer).length + (suiteUpdate ? 1 : 0);
+    toast(n ? `${n} update${n === 1 ? "" : "s"} available` : "Everything is up to date");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Check for updates";
+    render();
+  }
+}
+
+async function updateAll() {
+  const cands = updateAllCandidates(ov!.tools, updates);
+  for (const t of cands) await installOrUpdate(t.id, updates.get(t.id)!.latest!.version);
+  await checkAll();
+}
+
+// ------------------------------------------------------------------------------- wiring
+
+document.addEventListener("click", async (ev) => {
+  const el = (ev.target as HTMLElement).closest<HTMLElement>("[data-act],[data-act2],[data-tab],[data-pick],[data-installv],[data-update-all],[data-suite-update]");
+  if (!el) return;
+  ev.preventDefault();
+  if (el.dataset.tab) {
+    tab = el.dataset.tab as typeof tab;
+    render();
+    if (tab === "settings") renderSettings();
+  } else if (el.dataset.act) await act(el.dataset.act, el.dataset.id!);
+  else if (el.dataset.act2) await act2(el.dataset.act2, el);
+  else if (el.dataset.installv) await installOrUpdate(el.dataset.id!, el.dataset.installv);
+  else if (el.dataset.updateAll !== undefined) await updateAll();
+  else if (el.dataset.suiteUpdate !== undefined && suiteUpdate) {
+    toast("Downloading the suite update…", 60000);
+    await suiteUpdate.downloadAndInstall();
+    await relaunch();
+  } else if (el.dataset.pick) {
+    const p = await pickPath({ directory: el.dataset.pick === "folder" });
+    if (typeof p !== "string") return;
+    const key = el.dataset.for!;
+    const sel = key.startsWith("@")
+      ? `input[data-id="${el.dataset.id}"][data-toolfield="${key.slice(1)}"]`
+      : `input[data-id="${el.dataset.id}"][data-setting="${key}"]`;
+    const input = document.querySelector<HTMLInputElement>(sel);
+    if (input) {
+      input.value = p;
+      editing = true;
+    }
+  }
+});
+
+$("#check").addEventListener("click", checkAll);
+
+document.addEventListener("input", (ev) => {
+  if ((ev.target as HTMLElement).closest("#tools-tab")) editing = true;
+});
+
+listen<[string, string]>("tool-progress", (e) => {
+  const [id, line] = e.payload;
+  progress.set(id, line);
+  render();
+});
+listen("tools-changed", () => refresh());
+
+getVersion().then((v) => ($("#suite-version").textContent = v));
+refresh();
+setInterval(() => {
+  if (!document.hidden) refresh();
+}, 4000);

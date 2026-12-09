@@ -1,0 +1,76 @@
+//! Suite and per-tool settings, kept in settings.json.
+
+use crate::paths;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ToolSettings {
+    /// Values for the tool's declared settings (by key).
+    #[serde(default)]
+    pub values: BTreeMap<String, String>,
+    /// Persistent results folder. Empty = <base>/data/<id>.
+    #[serde(default)]
+    pub data_dir: Option<String>,
+    /// Run from this local checkout instead of an installed version (development).
+    #[serde(default)]
+    pub dev_path: Option<String>,
+    /// Hide this tool's card on this computer.
+    #[serde(default)]
+    pub hidden: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Settings {
+    /// Optional GitHub token (read-only, fine-grained) for private repos such as heatr.
+    #[serde(default)]
+    pub github_token: Option<String>,
+    /// The private release folder in Dropbox (holds rfam-slicer/ and friends).
+    #[serde(default)]
+    pub dropbox_release_dir: Option<String>,
+    #[serde(default)]
+    pub tools: BTreeMap<String, ToolSettings>,
+}
+
+impl Settings {
+    pub fn load() -> Settings {
+        std::fs::read(paths::settings_file())
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save(&self) -> anyhow::Result<()> {
+        let bytes = serde_json::to_vec_pretty(self)?;
+        paths::write_atomic(&paths::settings_file(), &bytes)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            // The file can hold a GitHub token: readable by this user only.
+            let _ = std::fs::set_permissions(
+                paths::settings_file(),
+                std::fs::Permissions::from_mode(0o600),
+            );
+        }
+        Ok(())
+    }
+
+    pub fn tool(&self, id: &str) -> ToolSettings {
+        self.tools.get(id).cloned().unwrap_or_default()
+    }
+
+    pub fn data_dir(&self, id: &str) -> PathBuf {
+        match self.tool(id).data_dir {
+            Some(d) if !d.trim().is_empty() => PathBuf::from(d),
+            _ => paths::default_data_dir(id),
+        }
+    }
+
+    pub fn dropbox_dir(&self) -> Option<PathBuf> {
+        self.dropbox_release_dir
+            .as_ref()
+            .filter(|s| !s.trim().is_empty())
+            .map(PathBuf::from)
+    }
+}
