@@ -85,9 +85,10 @@
       "step": "grade",
       "kind": "operator",
       "summary": "STL to graded, armored print job: orient, Ink Armor, FGM solve, slice and stage for MetPrint.",
-      "note": "Private. Runs from the slicer folder on the Mac it was set up on (Details, Run from a local checkout) until it can run elsewhere.",
+      "note": "Private repo: add rfam-slicer to the suite's GitHub token. Until its first release, run it from the slicer folder on the Mac it was set up on (Details, Run from a local checkout).",
       "source": {
-        "dropbox": "rfam-slicer"
+        "github": "mattlmccoy/rfam-slicer",
+        "asset": "rfam-tool-rfam-slicer-{version}.zip"
       },
       "setup": {
         "python": "3.12",

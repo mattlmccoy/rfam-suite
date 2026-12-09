@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+
+- Light mode. Settings, Appearance: Match system (default), Light or Dark. It changes right away and follows the system when set to match.
+- The RFAM Slicer installs from its private GitHub repo with the same read-only token as HEATR (add rfam-slicer to the token's repositories).
+
 ## 0.1.4
 
 - Tools running outside the suite (an old installer's background service, or a copy started by hand) say so on their tile and can be stopped. A macOS background service is turned off at login too, so the suite runs that tool from then on.

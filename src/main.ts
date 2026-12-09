@@ -192,13 +192,35 @@ function renderTools() {
       : "");
 }
 
+// ------------------------------------------------------------------------------ appearance
+
+type Theme = "system" | "light" | "dark";
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+function themeSetting(): Theme {
+  const t = localStorage.getItem("rfam-theme");
+  return t === "light" || t === "dark" ? t : "system";
+}
+function applyTheme() {
+  const t = themeSetting();
+  const light = t === "light" || (t === "system" && !darkQuery.matches);
+  document.documentElement.dataset.theme = light ? "light" : "dark";
+}
+darkQuery.addEventListener("change", applyTheme);
+applyTheme();
+
 async function renderSettings() {
   const s = await api.suiteSettings();
+  const th = themeSetting();
   $("#settings-tab").innerHTML = `<div class="settings">
     <h1>Settings</h1>
-    <label class="field"><span>Dropbox release folder<small>Where private tools (the RFAM Slicer) are published. Pick the same shared folder on every computer.</small></span>
+    <fieldset class="field"><span>Appearance<small>Changes right away.</small></span>
+      <span class="seg" role="radiogroup">${(["system", "light", "dark"] as Theme[])
+        .map((v) => `<label><input type="radio" name="theme" value="${v}" ${th === v ? "checked" : ""}><span>${v === "system" ? "Match system" : v[0].toUpperCase() + v.slice(1)}</span></label>`)
+        .join("")}</span>
+    </fieldset>
+    <label class="field"><span>Dropbox release folder<small>Optional. Only for tools published to a shared Dropbox folder instead of GitHub.</small></span>
       <span class="row"><input id="dropbox" value="${esc(s.dropbox_release_dir ?? "")}" spellcheck="false"><button class="btn quiet" id="pick-dropbox">Choose…</button></span></label>
-    <label class="field"><span>GitHub token<small>Only for private repositories such as HEATR. A free fine-grained token with read access to Contents is enough. ${s.github_token_set ? "A token is saved." : "None saved."}</small></span>
+    <label class="field"><span>GitHub token<small>Only for private repositories (HEATR and the RFAM Slicer). A free fine-grained token with read access to Contents is enough. ${s.github_token_set ? "A token is saved." : "None saved."}</small></span>
       <span class="row"><input id="token" type="password" placeholder="${s.github_token_set ? "•••••••• (leave empty to keep)" : "github_pat_…"}" autocomplete="off"></span></label>
     <label class="radio"><input type="checkbox" id="stop-on-close" ${s.stop_on_close ? "checked" : ""}> Stop a tool when its window is closed <small>After 15 seconds, and never while it is printing, recording, sintering or running a job.</small></label>
     <fieldset class="field"><span>Open tools in<small>${
@@ -215,6 +237,12 @@ async function renderSettings() {
     <div class="tool-f"><button class="btn primary" id="save-suite">Save</button></div>
     <p class="muted">Everything the suite installs lives in <span class="mono">${esc(ov?.home)}</span>. Each tool keeps its previous version for one-click rollback.</p>
   </div>`;
+  document.querySelectorAll<HTMLInputElement>('input[name="theme"]').forEach((r) =>
+    r.addEventListener("change", () => {
+      localStorage.setItem("rfam-theme", r.value);
+      applyTheme();
+    }),
+  );
   $("#pick-dropbox").onclick = async () => {
     const p = await pickPath({ directory: true });
     if (typeof p === "string") ($("#dropbox") as HTMLInputElement).value = p;
