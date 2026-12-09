@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+
+- Light mode: buttons no longer show a light line along their top edge.
+
 ## 0.1.5
 
 - Light mode. Settings, Appearance: Match system (default), Light or Dark. It changes right away and follows the system when set to match.
