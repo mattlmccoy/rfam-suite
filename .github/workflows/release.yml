@@ -1,5 +1,8 @@
-# Builds RFAM Suite for macOS (Apple Silicon and Intel), Windows and Linux when a tag v* is pushed,
-# and publishes a GitHub Release with the installers plus latest.json for the in-app updater.
+# Builds RFAM Suite for macOS (Apple silicon and Intel), Windows and Linux and publishes a
+# GitHub Release with the installers plus latest.json for the in-app updater.
+#
+# To release: bump "version" in src-tauri/tauri.conf.json (and package.json, Cargo.toml) and
+# merge to main. A version that already has a Release is skipped. Manual runs work too.
 #
 # Free signing only:
 #   - macOS: ad-hoc signature (tauri.conf.json "signingIdentity": "-"). No Apple account needed.
@@ -8,17 +11,65 @@
 #   - Updates: signed with the free Tauri updater key. Add these repository secrets once:
 #       TAURI_SIGNING_PRIVATE_KEY           (contents of the key file from `npx tauri signer generate`)
 #       TAURI_SIGNING_PRIVATE_KEY_PASSWORD  (its password; may be empty)
+#     Until the key is added, builds are published as a DRAFT release (installers for testing,
+#     no updater files), so they never reach "Check for updates".
 name: release
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.v.outputs.skip }}
+      tag: ${{ steps.v.outputs.tag }}
+      release_id: ${{ steps.r.outputs.id }}
+      signed: ${{ steps.v.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: |
+          V="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          TAG="v$V"
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" != "$TAG" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match tauri.conf.json version $V"; exit 1
+          fi
+          # Skip a version that is already published (a draft test build can be rebuilt).
+          if gh release view "$TAG" --json isDraft --jq '.isDraft' 2>/dev/null | grep -q false; then
+            echo "$TAG is already released; nothing to do."; echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [ "$HAS_KEY" = "true" ]; then echo "signed=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Create the release (draft until every build is attached)
+        id: r
+        if: steps.v.outputs.skip != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "RFAM Suite $TAG" \
+              --notes "See CHANGELOG.md for what changed. First install: docs/install.md."
+          fi
+          echo "id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name==\"$TAG\") | .id" | head -1)" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: prepare
+    if: needs.prepare.outputs.skip != '1'
     strategy:
       fail-fast: false
       matrix:
@@ -53,9 +104,16 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: RFAM Suite ${{ github.ref_name }}
-          releaseBody: See CHANGELOG.md for what changed.
-          releaseDraft: false
-          prerelease: false
-          args: ${{ matrix.args }}
+          releaseId: ${{ needs.prepare.outputs.release_id }}
+          # Without the updater key: installers only, no updater files.
+          args: ${{ matrix.args }} ${{ needs.prepare.outputs.signed != '1' && format('--config {0}/src-tauri/tauri.unsigned.conf.json', github.workspace) || '' }}
+
+  publish:
+    needs: [prepare, build]
+    if: needs.prepare.outputs.skip != '1' && needs.prepare.outputs.signed == '1'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the release (updates now reach every computer)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "${{ needs.prepare.outputs.tag }}" --repo "$GITHUB_REPOSITORY" --draft=false --latest

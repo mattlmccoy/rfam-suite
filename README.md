@@ -42,3 +42,7 @@ cd src-tauri && cargo test
 On Linux you need the Tauri system packages (`libwebkit2gtk-4.1-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`).
 
 `RFAM_SUITE_HOME=/some/folder` makes the suite keep everything in that folder instead of the normal app-data location, which is handy for testing.
+
+## Releasing the suite
+
+Bump `version` in `src-tauri/tauri.conf.json`, `package.json` and `src-tauri/Cargo.toml`, add a CHANGELOG entry and merge to main. The release workflow builds the Mac, Windows and Linux installers and publishes them with the updater files, and every installed suite offers the update. Until the free updater key is set up (see the comment at the top of `.github/workflows/release.yml`), builds land in a draft release for testing only.
