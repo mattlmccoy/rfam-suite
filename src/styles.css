@@ -27,7 +27,7 @@
   --on-strong: #ffffff; --strong-hover: #000000;
   --accent: #a35a00; --accent-fill: #f5a623; --accent-line: rgba(196,112,0,.5);
   --live: #1e9a5e;
-  --hi: inset 0 1px 0 rgba(255,255,255,.8); --lift: 0 1px 2px rgba(17,19,22,.06); --pop: 0 8px 24px rgba(17,19,22,.14);
+  --hi: 0 0 0 transparent; --lift: 0 1px 2px rgba(17,19,22,.06); --pop: 0 8px 24px rgba(17,19,22,.14);
   --tile: #ffffff; --tile-line: .45; --tile-tint: .08;
 }
 * { box-sizing: border-box; }
@@ -85,7 +85,7 @@ button, input, select { font: inherit; color: inherit; }
 .btn { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--hair-2); background: var(--raised); color: var(--fg); font-size: 13px; cursor: pointer; white-space: nowrap; transition: background-color 150ms var(--ease), transform 120ms var(--ease); box-shadow: var(--hi), var(--lift); }
 .btn:hover { background: var(--raised-hover); } .btn:active { transform: scale(.98); }
 .btn:disabled { opacity: .5; cursor: default; transform: none; }
-.btn.primary { background: var(--fg); color: var(--on-strong); border-color: var(--fg); font-weight: 500; }
+.btn.primary { background: var(--fg); color: var(--on-strong); border-color: var(--fg); font-weight: 500; box-shadow: var(--lift); }
 .btn.primary:hover { background: var(--strong-hover); border-color: var(--strong-hover); }
 .btn.accent { border-color: var(--accent-line); color: var(--accent); }
 .btn.quiet { background: none; border-color: transparent; box-shadow: none; color: var(--fg-2); padding: 0 6px; }
