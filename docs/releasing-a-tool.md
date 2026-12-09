@@ -7,14 +7,14 @@ The suite never builds anything. It only installs zips that were released on pur
 Each repository has `.github/workflows/rfam-release.yml` and `rfam-tool.json`.
 
 1. Bump the version in the code (`__version__` for the printer and FLIR, `frontend/package.json` for CXN, `VERSION` for HEATR). For the printer, add a `## <version>` section to `CHANGELOG.md`; it becomes the release notes.
-2. Tag and push:
-   ```
-   git tag v0.25.1 && git push origin v0.25.1
-   ```
-3. The workflow checks the tag against the code version, builds the UI, zips the tracked files plus the built UI as `rfam-tool-<id>-<version>.zip`, and publishes the Release.
-4. Every computer sees it the next time someone clicks **Check for updates**.
+2. Merge to `main`. The workflow sees a version with no Release yet, builds the UI, zips the tracked files plus the built UI as `rfam-tool-<id>-<version>.zip`, and publishes Release `v<version>`. Merges that don't change the version do nothing.
+3. Every computer sees it the next time someone clicks **Check for updates**.
 
-If the tag and the code version disagree, the workflow fails and nothing is published.
+Pushing a `v<version>` tag, or running the workflow by hand from the Actions tab, also works.
+
+HEATR is the exception for now: its workflow only runs on a pushed tag, so a HEATR release is always a deliberate step.
+
+If a pushed tag and the code version disagree, the workflow fails and nothing is published.
 
 ### Physics releases (HEATR)
 

@@ -6,6 +6,7 @@ import { check as checkSuiteUpdate, type Update } from "@tauri-apps/plugin-updat
 import { relaunch } from "@tauri-apps/plugin-process";
 import { api } from "./api.ts";
 import type { Overview, ToolView, UpdateInfo } from "./types.ts";
+import { iconSvg } from "./icons.ts";
 import { buttonsFor, dotClass, groupBySteps, stateLabel, updateAllCandidates, type Action } from "./view.ts";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -15,7 +16,7 @@ const esc = (s: unknown) =>
 let ov: Overview | null = null;
 let updates = new Map<string, UpdateInfo>();
 let suiteUpdate: Update | null = null;
-const open = new Set<string>(); // cards with their details shown
+let selected: string | null = null; // the tool shown under the row
 const progress = new Map<string, string>(); // last install line per tool
 let tab: "tools" | "settings" = "tools";
 const logsOpen = new Set<string>(); // log panels kept open across refreshes
@@ -79,36 +80,52 @@ function renderUpdates() {
 }
 
 function renderRunning() {
-  const el = $("#running");
-  const live = ov!.tools.filter((t) => t.state === "running" || t.state === "external");
-  el.hidden = live.length === 0;
-  el.innerHTML =
-    `<b>Running</b>` +
-    live
-      .map((t) => `<a href="#" data-act="open" data-id="${t.id}"><span class="dot ${dotClass(t)}"></span>${esc(t.name)}<span class="mono muted">:${t.port}</span></a>`)
-      .join("");
+  // Running state is shown on each tile; the strip is only kept for tools hidden here.
+  $("#running").hidden = true;
 }
 
-function card(t: ToolView): string {
+/** One app tile in the process row: icon, name, state, one main action. */
+function tile(t: ToolView): string {
+  const u = updates.get(t.id);
+  const main = buttonsFor(t, u).find((b) => b.primary || b.disabled);
+  const hasUpdate = !!(u?.newer && t.state !== "not_installed");
+  const label = t.kind === "link" ? "Opens in browser" : t.state === "external" ? "Running" : stateLabel(t);
+  const prog = t.working ? progress.get(t.id) : null;
+  return `<div class="app ${selected === t.id ? "sel" : ""} ${t.state === "running" ? "live" : ""}" data-sel="${t.id}" role="button" tabindex="0" aria-pressed="${selected === t.id}">
+    <span class="app-ic">${iconSvg(t.id, t.name, 76)}${hasUpdate ? `<span class="badge" title="Update available">↑</span>` : ""}</span>
+    <span class="app-name">${esc(SHORT[t.id] ?? t.name)}</span>
+    <span class="app-st"><span class="dot ${dotClass(t)}"></span>${esc(prog ?? label)}</span>
+    ${main ? `<button class="btn ${main.primary ? "primary" : ""} app-go" data-act="${main.action}" data-id="${t.id}" ${main.disabled ? "disabled" : ""}>${esc(launchLabel(main.label))}</button>` : `<span class="app-go muted">Not for this computer</span>`}
+  </div>`;
+}
+
+/** Tile names short enough for one line; the panel shows the full name. */
+const SHORT: Record<string, string> = { tc: "RF generator", ids: "Ink (IDS)", nanovna: "NanoVNA" };
+
+const launchLabel = (l: string) => (l === "Open" || l === "Start" ? "Launch" : l === "Open in browser" ? "Open" : l);
+
+/** The selected tool, under the row: everything that is not the main action. */
+function panel(t: ToolView): string {
   const u = updates.get(t.id);
   const btns = buttonsFor(t, u)
     .map((b) => `<button class="btn ${b.primary ? "primary" : ""} ${b.quiet ? "quiet" : ""} ${b.action === "update" ? "accent" : ""}"
-      data-act="${b.action}" data-id="${t.id}" ${b.disabled ? "disabled" : ""}>${esc(b.label)}</button>`)
+      data-act="${b.action}" data-id="${t.id}" ${b.disabled ? "disabled" : ""}>${esc(launchLabel(b.label))}</button>`)
     .join("");
-  const version = t.kind === "link" ? "web" : t.current ?? "";
+  const version = t.kind === "link" ? "Web app" : t.current ? `Version ${t.current}` : "Not installed";
   const prog = progress.get(t.id);
-  return `<article class="tool ${t.state === "running" ? "primary-tool" : ""}">
-    <div class="tool-h"><b><span class="dot ${dotClass(t)}" title="${esc(stateLabel(t))}"></span>${esc(t.name)}</b>
-      <small>${esc(version)}${t.pinned ? " · pinned" : ""}</small></div>
-    <p>${esc(t.summary)}</p>
+  return `<section class="panel">
+    <div class="panel-h">
+      ${iconSvg(t.id, t.name, 56)}
+      <div class="panel-t"><h2>${esc(t.name)}</h2>
+        <p>${esc(t.summary)}</p>
+        <p class="muted mono">${esc(version)}${t.pinned ? " · pinned, updates only when you choose" : ""}${t.port ? ` · 127.0.0.1:${t.port}` : ""}</p></div>
+      <div class="panel-b">${btns}</div>
+    </div>
     ${t.note ? `<p class="note">${esc(t.note)}</p>` : ""}
     ${t.state === "crashed" && t.crash ? `<pre class="crash">${esc(t.crash)}</pre>` : ""}
     ${t.working && prog ? `<p class="prog mono">${esc(prog)}</p>` : ""}
-    <div class="tool-f">${btns}
-      ${t.kind === "operator" && t.supported ? `<button class="btn quiet more" data-act="more" data-id="${t.id}" aria-expanded="${open.has(t.id)}">${open.has(t.id) ? "Less" : "Details"}</button>` : ""}
-      <span class="meta">${esc(stateLabel(t))}</span></div>
-    ${open.has(t.id) ? details(t) : ""}
-  </article>`;
+    ${t.kind === "operator" && t.supported ? details(t) : ""}
+  </section>`;
 }
 
 function details(t: ToolView): string {
@@ -146,14 +163,24 @@ function details(t: ToolView): string {
 
 function renderTools() {
   const groups = groupBySteps(ov!.steps.map((s) => s.id), ov!.tools);
+  const visible = ov!.tools.filter((t) => !t.hidden);
+  if (!selected || !visible.some((t) => t.id === selected)) selected = visible[0]?.id ?? null;
   const hidden = ov!.tools.filter((t) => t.hidden);
+  const process = ov!.steps.filter((s) => s.id !== "bench" && (groups.get(s.id) ?? []).length);
+  const bench = groups.get("bench") ?? [];
+  const sel = visible.find((t) => t.id === selected);
   $("#tools-tab").innerHTML =
-    ov!.steps
-      .filter((s) => (groups.get(s.id) ?? []).length)
-      .map((s, i) => `<div class="step">
-        <div class="step-l"><span class="step-n">${i + 1}</span><h2>${esc(s.name)}</h2><p>${esc(s.summary)}</p></div>
-        <div class="tools">${groups.get(s.id)!.map(card).join("")}</div></div>`)
-      .join("") +
+    `<div class="process" role="list">` +
+    process
+      .map((s, i) => `<div class="stage" role="listitem">
+        <div class="stage-h"><span class="stage-n mono">${i + 1}</span>${esc(s.name)}</div>
+        <div class="stage-apps">${groups.get(s.id)!.map(tile).join("")}</div></div>`)
+      .join(`<div class="arrow" aria-hidden="true"></div>`) +
+    (bench.length
+      ? `<div class="stage bench" role="listitem"><div class="stage-h">Bench</div><div class="stage-apps">${bench.map(tile).join("")}</div></div>`
+      : "") +
+    `</div>` +
+    (sel ? panel(sel) : "") +
     (hidden.length
       ? `<p class="muted hiddenlist">Hidden here: ${hidden.map((t) => `<button class="btn quiet" data-act2="unhide" data-id="${t.id}">${esc(t.name)}</button>`).join(" ")}</p>`
       : "");
@@ -236,15 +263,8 @@ async function act(action: Action | string, id: string) {
     case "update":
       return installOrUpdate(id, updates.get(id)?.latest?.version ?? null);
     case "log":
-      open.add(id);
+      selected = id;
       logsOpen.add(id);
-      return render();
-    case "more":
-      if (open.has(id)) {
-        open.delete(id);
-        logsOpen.delete(id);
-        editing = false;
-      } else open.add(id);
       return render();
   }
 }
@@ -362,9 +382,21 @@ async function updateAll() {
 // ------------------------------------------------------------------------------- wiring
 
 document.addEventListener("click", async (ev) => {
-  const el = (ev.target as HTMLElement).closest<HTMLElement>("[data-act],[data-act2],[data-tab],[data-pick],[data-installv],[data-update-all],[data-suite-update]");
-  if (!el) return;
+  const target = ev.target as HTMLElement;
+  const el = target.closest<HTMLElement>("[data-act],[data-act2],[data-tab],[data-pick],[data-installv],[data-update-all],[data-suite-update]");
+  if (!el) {
+    const app = target.closest<HTMLElement>("[data-sel]");
+    if (app && app.dataset.sel !== selected) {
+      selected = app.dataset.sel!;
+      editing = false;
+      logsOpen.clear();
+      render();
+    }
+    return;
+  }
   ev.preventDefault();
+  const app = el.closest<HTMLElement>("[data-sel]");
+  if (app && el.dataset.act) selected = app.dataset.sel!;
   if (el.dataset.tab) {
     tab = el.dataset.tab as typeof tab;
     render();
@@ -393,6 +425,14 @@ document.addEventListener("click", async (ev) => {
 });
 
 $("#check").addEventListener("click", checkAll);
+
+document.addEventListener("keydown", (ev) => {
+  const app = (ev.target as HTMLElement).closest<HTMLElement>("[data-sel]");
+  if (app && (ev.key === "Enter" || ev.key === " ") && ev.target === app) {
+    ev.preventDefault();
+    app.click();
+  }
+});
 
 document.addEventListener("input", (ev) => {
   if ((ev.target as HTMLElement).closest("#tools-tab")) editing = true;
