@@ -1,9 +1,11 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0
 
 - First version: tool ladder by step, install, start, stop, open, update, roll back.
 - GitHub Releases and private Dropbox folder sources, sha256 checked.
 - Busy checks for the printer, CXN, FLIR and HEATR before any stop or update.
 - Pinned HEATR with a second confirmation for `[physics]` releases.
 - Suite self-update through the free Tauri updater.
+- Launcher home screen: one icon per tool, left to right in print-process order.
+- Tools open as Chrome or Edge app windows; Launch brings an open window to the front.

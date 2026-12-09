@@ -71,6 +71,8 @@ jobs:
               -f body="See CHANGELOG.md for what changed. First install: docs/install.md." --jq .id)"
           fi
           if [ -z "$ID" ]; then echo "::error::Could not create or find release $TAG"; exit 1; fi
+          # A rebuilt draft gets this commit, so its tag lands where the installers came from.
+          gh api -X PATCH "repos/$R/releases/$ID" -f target_commitish="$GITHUB_SHA" >/dev/null
           echo "release $TAG id $ID"
           echo "id=$ID" >> "$GITHUB_OUTPUT"
 
