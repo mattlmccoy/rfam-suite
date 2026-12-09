@@ -54,14 +54,21 @@ fn client() -> Result<reqwest::blocking::Client> {
 }
 
 fn gh_get(url: &str, token: Option<&str>, accept: &str) -> Result<reqwest::blocking::Response> {
+    let token = token.filter(|t| !t.trim().is_empty());
     let mut req = client()?.get(url).header("Accept", accept);
-    if let Some(t) = token.filter(|t| !t.trim().is_empty()) {
+    if let Some(t) = token {
         req = req.bearer_auth(t.trim());
     }
     let resp = req.send().with_context(|| format!("GET {url}"))?;
     let status = resp.status();
     if status == reqwest::StatusCode::NOT_FOUND && token.is_none() {
-        bail!("{url}: not found. If the repository is private, add a GitHub token in Settings.");
+        bail!("can't see its releases. Its GitHub repository is private: add a read-only GitHub token in Settings.");
+    }
+    if status == reqwest::StatusCode::NOT_FOUND
+        || status == reqwest::StatusCode::UNAUTHORIZED
+        || status == reqwest::StatusCode::FORBIDDEN
+    {
+        bail!("the GitHub token in Settings can't read this repository (HTTP {status}). Give it Contents: Read on it.");
     }
     if !status.is_success() {
         bail!("{url}: HTTP {status}");

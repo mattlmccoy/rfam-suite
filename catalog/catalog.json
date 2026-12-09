@@ -57,7 +57,7 @@
       "step": "ink",
       "kind": "link",
       "summary": "APS NANO 700 ink supply: pressures, flushing, ink checks.",
-      "note": "Opens in Chrome or Edge, which have Web Serial. Moves inside the suite in phase 2.",
+      "note": "Opens in its own Chrome or Edge window, which has Web Serial for the USB connection.",
       "url": "https://mattlmccoy.github.io/ids-gui/"
     },
     {
@@ -147,7 +147,7 @@
       "step": "bench",
       "kind": "link",
       "summary": "Sweeps, Smith chart, TDR and calibration for a NanoVNA over USB.",
-      "note": "Opens in Chrome or Edge, which have Web Serial.",
+      "note": "Opens in its own Chrome or Edge window, which has Web Serial for the USB connection.",
       "url": "https://mattlmccoy.github.io/nanovna-web/"
     }
   ]

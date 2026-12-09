@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- Plainer message when a tool's GitHub repository is private or the token can't read it.
+- IDS and NanoVNA notes now say they open in their own Chrome or Edge window.
+
 ## 0.1.0
 
 - First version: tool ladder by step, install, start, stop, open, update, roll back.
