@@ -348,9 +348,13 @@ async fn open_tool(handle: tauri::AppHandle, state: tauri::State<'_, AppState>, 
     };
     // Web-only tools (Web Serial) and the Chrome mode open as Chrome/Edge app windows.
     if mode == "chrome" || t.run.is_none() {
-        if let Some(b) = &browser {
-            appwin::open_app_window(b, &url).map_err(err)?;
-            return Ok(appwin::browser_name(b));
+        if let Some(b) = browser.clone() {
+            let u = url.clone();
+            tauri::async_runtime::spawn_blocking(move || appwin::open_app_window(&b, &u))
+                .await
+                .map_err(err)?
+                .map_err(err)?;
+            return Ok(appwin::browser_name(browser.as_ref().unwrap()));
         }
     }
     if mode == "browser" || t.run.is_none() {

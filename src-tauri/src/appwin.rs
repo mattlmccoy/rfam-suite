@@ -88,12 +88,75 @@ pub fn app_args(url: &str, profile: &Path) -> Vec<String> {
     ]
 }
 
-/// Open `url` as a standalone app window. Returns once the browser has been started.
-pub fn open_app_window(browser: &Path, url: &str) -> std::io::Result<()> {
+/// Local port of the suite's Chrome profile's DevTools endpoint. It lets the suite find a
+/// tool's window that is already open and bring it to the front instead of opening another.
+/// It only listens on 127.0.0.1 and only for the suite's own profile.
+pub const DEBUG_PORT: u16 = 39222;
+
+#[derive(serde::Deserialize)]
+struct Target {
+    id: String,
+    #[serde(rename = "type")]
+    kind: String,
+    url: String,
+}
+
+/// The part of a tool's address that all its pages share: scheme, host, port and the
+/// folder of its start page (so two web apps on the same host stay apart).
+pub fn url_scope(url: &str) -> String {
+    let u = url.split(['#', '?']).next().unwrap_or(url);
+    match u.rfind('/') {
+        Some(i) if i > u.find("://").map(|j| j + 2).unwrap_or(0) => u[..=i].to_string(),
+        _ => format!("{u}/"),
+    }
+}
+
+fn client() -> reqwest::blocking::Client {
+    reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_millis(600))
+        .no_proxy()
+        .build()
+        .expect("http client")
+}
+
+/// Ok(Some(id)): a window showing this tool is open. Ok(None): the browser is running without
+/// one. Err: the suite's browser isn't running.
+fn find_window(url: &str) -> Result<Option<String>, ()> {
+    let list: Vec<Target> = client()
+        .get(format!("http://127.0.0.1:{DEBUG_PORT}/json/list"))
+        .send()
+        .and_then(|r| r.json())
+        .map_err(|_| ())?;
+    let scope = url_scope(url);
+    Ok(list
+        .into_iter()
+        .find(|t| (t.kind == "page" || t.kind == "app") && (t.url.starts_with(&scope) || format!("{}/", t.url) == scope))
+        .map(|t| t.id))
+}
+
+fn activate(id: &str) -> bool {
+    client()
+        .get(format!("http://127.0.0.1:{DEBUG_PORT}/json/activate/{id}"))
+        .send()
+        .map(|r| r.status().is_success())
+        .unwrap_or(false)
+}
+
+/// Bring the tool's window to the front if it is open, otherwise open it as a standalone app
+/// window. Answers true when an existing window was reused. Blocking: call off the UI thread.
+pub fn open_app_window(browser: &Path, url: &str) -> std::io::Result<bool> {
+    if let Ok(Some(id)) = find_window(url) {
+        if activate(&id) {
+            return Ok(true);
+        }
+    }
     let profile = paths::base().join("browser-profile");
     std::fs::create_dir_all(&profile)?;
     let mut cmd = Command::new(browser);
     cmd.args(app_args(url, &profile))
+        .arg(format!("--remote-debugging-port={DEBUG_PORT}"))
+        // Extra flags for testing (e.g. --no-sandbox when running as root in a container).
+        .args(std::env::var("RFAM_SUITE_CHROME_ARGS").unwrap_or_default().split_whitespace())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -109,7 +172,7 @@ pub fn open_app_window(browser: &Path, url: &str) -> std::io::Result<()> {
         const DETACHED_PROCESS: u32 = 0x0000_0008;
         cmd.creation_flags(DETACHED_PROCESS);
     }
-    cmd.spawn().map(|_| ())
+    cmd.spawn().map(|_| false)
 }
 
 #[cfg(test)]
@@ -131,7 +194,46 @@ mod tests {
     }
 
     #[test]
+    fn scopes_keep_tools_apart() {
+        assert_eq!(url_scope("http://127.0.0.1:8020/"), "http://127.0.0.1:8020/");
+        assert_eq!(url_scope("http://127.0.0.1:8020"), "http://127.0.0.1:8020/");
+        assert_eq!(url_scope("https://mattlmccoy.github.io/ids-gui/"), "https://mattlmccoy.github.io/ids-gui/");
+        assert_eq!(url_scope("https://mattlmccoy.github.io/nanovna-web/#/sweep"), "https://mattlmccoy.github.io/nanovna-web/");
+        assert_ne!(url_scope("https://mattlmccoy.github.io/ids-gui/"), url_scope("https://mattlmccoy.github.io/nanovna-web/"));
+    }
+
+    #[test]
     fn override_must_exist() {
         assert!(find_browser(Some("/definitely/not/here")).is_none());
+    }
+}
+
+#[cfg(test)]
+mod live {
+    //! RFAM_TEST_CHROME=/path/to/chrome cargo test appwin_live -- --ignored (needs a display).
+    use super::*;
+
+    #[test]
+    #[ignore]
+    fn appwin_live_second_launch_reuses_the_window() {
+        let chrome = PathBuf::from(std::env::var("RFAM_TEST_CHROME").expect("RFAM_TEST_CHROME"));
+        let url = std::env::var("RFAM_TEST_URL").unwrap_or("http://127.0.0.1:8799/".into());
+        let pages = || -> usize {
+            let l: Vec<Target> = client().get(format!("http://127.0.0.1:{DEBUG_PORT}/json/list")).send().unwrap().json().unwrap();
+            l.iter().filter(|t| t.kind == "page" || t.kind == "app").count()
+        };
+        assert!(!open_app_window(&chrome, &url).unwrap(), "first launch opens a window");
+        for _ in 0..50 {
+            if find_window(&url).ok().flatten().is_some() { break; }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        assert_eq!(pages(), 1);
+        assert!(open_app_window(&chrome, &url).unwrap(), "second launch reuses it");
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        assert_eq!(pages(), 1, "still one window");
+        let other = url.replace("8799", "8798");
+        assert!(!open_app_window(&chrome, &other).unwrap(), "another tool gets its own window");
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        assert_eq!(pages(), 2);
     }
 }
