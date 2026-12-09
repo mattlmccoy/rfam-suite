@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7
+
+- Stop now really stops a tool that runs as a macOS login item (FLIR, the RF generator, the printer). The service runs the server through a wrapper (uv), so Stop looks up the whole parent chain to find and turn off the login item. Before, only the server was killed and macOS restarted it.
+
 ## 0.1.6
 
 - Light mode: buttons no longer show a light line along their top edge.
