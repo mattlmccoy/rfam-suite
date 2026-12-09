@@ -61,11 +61,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.v.outputs.tag }}
         run: |
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "RFAM Suite $TAG" \
-              --notes "See CHANGELOG.md for what changed. First install: docs/install.md."
+          R="$GITHUB_REPOSITORY"
+          # Drafts have no tag yet, so look them up by name in the release list.
+          find() { gh api "repos/$R/releases?per_page=100" --jq ".[] | select(.tag_name==\"$TAG\") | .id" | head -1; }
+          ID="$(find)"
+          if [ -z "$ID" ]; then
+            ID="$(gh api -X POST "repos/$R/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
+              -f name="RFAM Suite $TAG" -F draft=true \
+              -f body="See CHANGELOG.md for what changed. First install: docs/install.md." --jq .id)"
           fi
-          echo "id=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name==\"$TAG\") | .id" | head -1)" >> "$GITHUB_OUTPUT"
+          if [ -z "$ID" ]; then echo "::error::Could not create or find release $TAG"; exit 1; fi
+          echo "release $TAG id $ID"
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
 
   build:
     needs: prepare
