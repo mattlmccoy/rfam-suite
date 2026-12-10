@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.18
+
+- New Phone tab: a phone companion for runs. Turn it on, click "Pair a phone" and scan the code; the phone opens a small web app (no app store, works on iPhone and Android) with three screens: Rig, RF run (power, reflected, trip status, FLIR ROI temperatures) and Printer (layer, ETA, printhead spit and clean). Off by default; nothing listens on the network until it's turned on.
+- A paired phone starts in monitor mode: it can watch and STOP (the same e-stops as the desktop buttons). Give one phone control at the desk for 10 to 120 minutes to let it turn RF on (only when the generator is already armed at the desk, with a press-and-hold), set power inside the generator's limit, pause, resume or abort a print, spit, clean, and start or stop a FLIR recording.
+- RF dead-man: if the phone that turned RF on stops checking in for 15 s (adjustable), the suite turns RF off. Only lab-network addresses are accepted unless you allow any network. Every phone action is logged in the companion log with the phone's name. Optional short alerts through the free ntfy app.
+
 ## 0.1.17
 
 - The app row fits a 1440-pixel window again with the new RIP tile (slightly narrower tiles); on a smaller window the row scrolls on its own instead of pushing the page and the panel below off the right edge.

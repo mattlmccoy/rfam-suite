@@ -3,6 +3,7 @@
 mod appwin;
 mod builds;
 mod busy;
+mod companion;
 mod diag;
 mod doctor;
 mod external;
@@ -30,6 +31,8 @@ struct App {
     sup: Supervisor,
     /// Tools with an install, update or rollback in progress.
     busy_ops: Mutex<std::collections::HashSet<String>>,
+    /// The phone companion (off unless turned on in the Phone tab).
+    companion: Arc<companion::Companion>,
 }
 
 type AppState = Arc<App>;
@@ -726,6 +729,99 @@ async fn check_prereqs(state: tauri::State<'_, AppState>, id: String) -> Result<
     .map_err(err)?
 }
 
+// ------------------------------------------------------------------ phone companion
+
+fn companion_ports(tools: &HashMap<String, Tool>) -> HashMap<String, u16> {
+    [companion::TC, companion::VPI, companion::FLIR]
+        .iter()
+        .filter_map(|id| tools.get(*id).and_then(|t| t.run.as_ref()).map(|r| (id.to_string(), r.port)))
+        .collect()
+}
+
+fn apply_companion(app: &AppState) {
+    let s = app.settings.lock().clone();
+    app.companion.set_ports(companion_ports(&app.effective_tools()));
+    app.companion.configure(
+        s.companion_enabled.unwrap_or(false),
+        s.companion_port.unwrap_or(companion::DEFAULT_PORT),
+        s.companion_any_network.unwrap_or(false),
+        s.companion_deadman_s.unwrap_or(companion::DEFAULT_DEADMAN_S),
+        s.companion_ntfy.clone(),
+    );
+}
+
+#[derive(Serialize, Deserialize)]
+struct CompanionSettings {
+    enabled: bool,
+    port: u16,
+    any_network: bool,
+    deadman_s: u64,
+    ntfy: Option<String>,
+}
+
+#[tauri::command]
+fn companion_status(state: tauri::State<'_, AppState>) -> companion::Status {
+    state.companion.status()
+}
+
+#[tauri::command]
+fn companion_settings(state: tauri::State<'_, AppState>) -> CompanionSettings {
+    let s = state.settings.lock();
+    CompanionSettings {
+        enabled: s.companion_enabled.unwrap_or(false),
+        port: s.companion_port.unwrap_or(companion::DEFAULT_PORT),
+        any_network: s.companion_any_network.unwrap_or(false),
+        deadman_s: s.companion_deadman_s.unwrap_or(companion::DEFAULT_DEADMAN_S),
+        ntfy: s.companion_ntfy.clone(),
+    }
+}
+
+#[tauri::command]
+fn save_companion_settings(state: tauri::State<'_, AppState>, settings: CompanionSettings) -> Result<companion::Status, String> {
+    if settings.port < 1024 {
+        return Err("pick a port from 1024 up".into());
+    }
+    {
+        let mut s = state.settings.lock();
+        s.companion_enabled = Some(settings.enabled);
+        s.companion_port = Some(settings.port);
+        s.companion_any_network = Some(settings.any_network);
+        s.companion_deadman_s = Some(settings.deadman_s.clamp(5, 120));
+        s.companion_ntfy = settings.ntfy.map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
+        s.save().map_err(err)?;
+    }
+    apply_companion(&state);
+    Ok(state.companion.status())
+}
+
+#[tauri::command]
+fn companion_pair(state: tauri::State<'_, AppState>) -> Result<companion::PairView, String> {
+    if !state.companion.status().listening {
+        return Err("turn the phone companion on first".into());
+    }
+    Ok(state.companion.start_pairing())
+}
+
+#[tauri::command]
+fn companion_cancel_pair(state: tauri::State<'_, AppState>) {
+    state.companion.cancel_pairing()
+}
+
+#[tauri::command]
+fn companion_grant(state: tauri::State<'_, AppState>, device: String, minutes: u64) -> Result<(), String> {
+    state.companion.grant(&device, minutes)
+}
+
+#[tauri::command]
+fn companion_end_grant(state: tauri::State<'_, AppState>) {
+    state.companion.end_grant()
+}
+
+#[tauri::command]
+fn companion_forget(state: tauri::State<'_, AppState>, device: String) {
+    state.companion.forget(&device)
+}
+
 /// Grace period after a tool's window closes before the tool is stopped.
 const CLOSE_GRACE: std::time::Duration = std::time::Duration::from_secs(15);
 
@@ -780,7 +876,9 @@ pub fn run() {
         settings: Mutex::new(Settings::load()),
         sup: Supervisor::default(),
         busy_ops: Mutex::new(Default::default()),
+        companion: companion::Companion::new(),
     });
+    apply_companion(&app);
     {
         let tools: Vec<Tool> = app.effective_tools().into_values().collect();
         app.sup.adopt(&tools);
@@ -831,10 +929,12 @@ pub fn run() {
                                     .body(format!("Finished: {}.", before.join(", ")))
                                     .show();
                                 runner::append_log(&t.id, &format!("finished: {}", before.join(", ")));
+                                app.companion.notify(&format!("{} is done", t.name), &format!("Finished: {}.", before.join(", ")));
                             }
                             rows.push(RigRow { id: t.id.clone(), name: t.name.clone(), busy });
                         }
                         rows.sort_by(|a, b| a.name.cmp(&b.name));
+                        app.companion.set_jobs(serde_json::to_value(&rows).unwrap_or_default());
                         let _ = handle.emit("rig-status", rows);
                     }
                 });
@@ -849,6 +949,7 @@ pub fn run() {
                     std::thread::sleep(std::time::Duration::from_secs(3));
                     let s = app.settings.lock().clone();
                     let tools = app.effective_tools();
+                    app.companion.set_ports(companion_ports(&tools));
                     let mut changed = app.sup.tick(&tools, &s);
                     if s.stop_on_close.unwrap_or(true) {
                         changed.extend(stop_closed_tools(&handle, &app, &tools, &s, &mut seen));
@@ -888,7 +989,15 @@ pub fn run() {
             set_build_step,
             export_build,
             use_lab_key,
-            make_lab_key
+            make_lab_key,
+            companion_status,
+            companion_settings,
+            save_companion_settings,
+            companion_pair,
+            companion_cancel_pair,
+            companion_grant,
+            companion_end_grant,
+            companion_forget
         ])
         .build(tauri::generate_context!())
         .expect("error while building RFAM Suite")
