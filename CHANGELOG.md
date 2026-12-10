@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.22
+
+- Changelogs: each tool's panel has a **Changelog** button that shows the tool's full version history, newest first, with the installed version marked and newer versions flagged "new". Click the suite's version number (top left) for the suite's own changelog. HEATR shows its engine changelog.
+
 ## 0.1.21
 
 - FLIR studio finds PySpin by itself. If the "PySpin wheel" setting is empty, installing or updating FLIR looks in Downloads, Desktop, the Spinnaker install folder and the lab Dropbox for Teledyne's spinnaker_python wheel for Python 3.12, or the .zip/.tar.gz it ships in. It keeps a copy under the suite's vendor/pyspin folder, so later versions still find it after the download is deleted. The setting can also point at the .zip now.

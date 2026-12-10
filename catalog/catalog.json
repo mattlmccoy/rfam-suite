@@ -46,7 +46,8 @@
       "pinned": true,
       "source": {
         "github": "mattlmccoy/heatr",
-        "asset": "rfam-tool-heatr-{version}.zip"
+        "asset": "rfam-tool-heatr-{version}.zip",
+        "changelog": "CHANGELOG_ENGINE.md"
       },
       "setup": {
         "python": "3.12",

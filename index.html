@@ -17,7 +17,7 @@
   <body>
     <header class="top">
       <div class="top-in">
-        <div class="logo">RFAM Suite <span id="suite-version" class="mono"></span></div>
+        <div class="logo">RFAM Suite <span id="suite-version" class="mono" role="button" tabindex="0" title="What's new in RFAM Suite"></span></div>
         <nav class="tabs" role="tablist">
           <button class="tab" role="tab" data-tab="tools" aria-selected="true">Apps</button>
           <button class="tab" role="tab" data-tab="builds" aria-selected="false">Builds</button>
@@ -42,5 +42,9 @@
       <p id="toast" class="toast" role="status" hidden></p>
     </main>
     <script type="module" src="/src/main.ts"></script>
-  </body>
+    <dialog id="cl-dialog" class="cl-dialog">
+    <header><h3 id="cl-title">Changelog</h3><button id="cl-close" class="btn quiet">Close</button></header>
+    <div id="cl-body"></div>
+  </dialog>
+</body>
 </html>
