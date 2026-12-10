@@ -5,6 +5,8 @@ export const api = {
   overview: () => invoke<Overview>("overview"),
   checkUpdates: () => invoke<UpdateInfo[]>("check_updates"),
   releases: (id: string) => invoke<Release[]>("releases", { id }),
+  /** The tool's CHANGELOG.md, or the suite's own for "suite"; null when there is none. */
+  changelog: (id: string) => invoke<string | null>("changelog", { id }),
   install: (id: string, version: string | null, confirmPhysics = false) =>
     invoke<string>("install_version", { id, version, confirmPhysics }),
   rollback: (id: string) => invoke<string>("rollback", { id }),

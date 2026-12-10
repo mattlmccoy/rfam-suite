@@ -8,6 +8,7 @@ import { api } from "./api.ts";
 import type { Build, BuildStepId, Check, CheckStatus, Overview, ToolView, UpdateInfo } from "./types.ts";
 import { iconSvg } from "./icons.ts";
 import { renderBuilds } from "./builds.ts";
+import { renderChangelog } from "./changelog.ts";
 import { mountPhone } from "./phone.ts";
 import { buttonsFor, dotClass, groupBySteps, stateLabel, updateAllCandidates, type Action } from "./view.ts";
 
@@ -164,7 +165,8 @@ function details(t: ToolView): string {
   return `<div class="details">
     <dl>
       <dt>Version</dt><dd class="mono">${esc(t.current ?? "none")}${t.previous ? ` <button class="btn quiet" data-act2="rollback" data-id="${t.id}">Go back to ${esc(t.previous)}</button>` : ""}
-        <button class="btn quiet" data-act2="versions" data-id="${t.id}">Other versions…</button></dd>
+        <button class="btn quiet" data-act2="versions" data-id="${t.id}">Other versions…</button>
+        <button class="btn quiet" data-act2="changelog" data-id="${t.id}">Changelog</button></dd>
       <dt>Source</dt><dd class="mono">${esc(t.source)}</dd>
       ${t.port ? `<dt>Address</dt><dd class="mono">http://127.0.0.1:${t.port} <button class="btn quiet" data-act2="browser" data-id="${t.id}">Open in browser</button></dd>` : ""}
       <dt>Data folder</dt><dd class="mono">${esc(t.data_dir)} <button class="btn quiet" data-act2="reveal" data-path="${esc(t.data_dir)}">Show</button></dd>
@@ -642,6 +644,8 @@ async function act2(a: string, el: HTMLElement) {
       log.textContent = res.map((r) => `${r.ok ? "OK " : "MISSING "} ${r.label}\n${r.output}${r.help_url ? `\nDownload: ${r.help_url}` : ""}`).join("\n\n");
       return;
     }
+    case "changelog":
+      return showChangelog(id);
     case "versions": {
       const box = document.getElementById(`versions-${id}`)!;
       box.innerHTML = `<p class="muted">Loading…</p>`;
@@ -657,6 +661,23 @@ async function act2(a: string, el: HTMLElement) {
       }
       return;
     }
+  }
+}
+
+/** The changelog of a tool (or "suite") in a dialog: newest first, the installed version marked. */
+async function showChangelog(id: string) {
+  const dlg = document.getElementById("cl-dialog") as HTMLDialogElement;
+  const body = document.getElementById("cl-body")!;
+  const tool = ov?.tools.find((t) => t.id === id);
+  const name = id === "suite" ? "RFAM Suite" : tool?.name ?? id;
+  const current = id === "suite" ? await getVersion() : tool?.current ?? null;
+  document.getElementById("cl-title")!.textContent = `${name}: changelog`;
+  body.innerHTML = `<p class="muted">Loading…</p>`;
+  if (!dlg.open) dlg.showModal();
+  try {
+    body.innerHTML = renderChangelog(await api.changelog(id), current);
+  } catch (e) {
+    body.innerHTML = `<p class="muted">${esc(e)}</p>`;
   }
 }
 
@@ -807,6 +828,8 @@ listen<typeof rig>("rig-status", (e) => {
 });
 
 getVersion().then((v) => ($("#suite-version").textContent = v));
+$("#suite-version").addEventListener("click", () => showChangelog("suite"));
+$("#cl-close").addEventListener("click", () => (document.getElementById("cl-dialog") as HTMLDialogElement).close());
 api.needsInstallFix().then((p) => {
   installFix = p;
   render();

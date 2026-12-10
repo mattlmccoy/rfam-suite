@@ -233,6 +233,22 @@ async fn releases(state: tauri::State<'_, AppState>, id: String) -> Result<Vec<s
     .map_err(err)?
 }
 
+/// A tool's changelog (Markdown), or the suite's own for id "suite". `None`: no changelog.
+#[tauri::command]
+async fn changelog(state: tauri::State<'_, AppState>, id: String) -> Result<Option<String>, String> {
+    if id == "suite" {
+        return Ok(Some(include_str!("../../CHANGELOG.md").to_string()));
+    }
+    let app = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let t = app.catalog_tool(&id)?;
+        let s = app.settings.lock().clone();
+        sources::changelog(&t, &s).map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
 /// Install `version` (newest when empty) and switch to it. A running tool is stopped and
 /// restarted on the new version; if it will not start, the previous version is restored.
 #[tauri::command]
@@ -1009,6 +1025,7 @@ pub fn run() {
             overview,
             check_updates,
             releases,
+            changelog,
             install_version,
             rollback,
             start_tool,
@@ -1111,7 +1128,7 @@ mod e2e {
         publish(&drop, &zip, &["0.25.0"]);
 
         let mut tool = model::builtin_catalog().tools.into_iter().find(|t| t.id == "vpi").unwrap();
-        tool.source = model::Source { github: None, asset: None, dropbox: Some("vpi".into()) };
+        tool.source = model::Source { github: None, asset: None, dropbox: Some("vpi".into()), changelog: None };
         let mut s = Settings::default();
         s.dropbox_release_dir = Some(drop.to_string_lossy().into());
         let log = |l: &str| println!("  | {l}");

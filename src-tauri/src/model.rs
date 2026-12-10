@@ -30,6 +30,9 @@ pub struct Source {
     /// Folder name under the private Dropbox release folder (Settings).
     #[serde(default)]
     pub dropbox: Option<String>,
+    /// Changelog file in the GitHub repo (default CHANGELOG.md), shown in the tool's panel.
+    #[serde(default)]
+    pub changelog: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

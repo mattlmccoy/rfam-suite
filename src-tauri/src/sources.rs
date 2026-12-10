@@ -133,6 +133,27 @@ pub fn list_releases(tool: &Tool, settings: &Settings) -> Result<Vec<Release>> {
     Ok(out)
 }
 
+/// The tool's changelog (Markdown) from its GitHub repo's default branch; `None` when the tool
+/// has no GitHub source or no changelog file.
+pub fn changelog(tool: &Tool, settings: &Settings) -> Result<Option<String>> {
+    let Some(repo) = &tool.source.github else { return Ok(None) };
+    let path = tool.source.changelog.as_deref().unwrap_or("CHANGELOG.md");
+    let url = format!("https://api.github.com/repos/{repo}/contents/{path}");
+    let token = settings.github_token.as_deref().filter(|t| !t.trim().is_empty());
+    let mut req = client()?.get(&url).header("Accept", "application/vnd.github.raw");
+    if let Some(t) = token {
+        req = req.bearer_auth(t.trim());
+    }
+    let resp = req.send()?;
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    if !resp.status().is_success() {
+        bail!("GitHub answered {} for {repo}/{path}", resp.status());
+    }
+    Ok(Some(resp.text()?))
+}
+
 fn list_github(repo: &str, asset: Option<&str>, settings: &Settings) -> Result<Vec<Release>> {
     let url = format!("https://api.github.com/repos/{repo}/releases?per_page=30");
     let token = settings.github_token.as_deref();
