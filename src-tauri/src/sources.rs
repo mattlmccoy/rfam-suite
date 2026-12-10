@@ -296,3 +296,40 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
+
+/// What this computer's GitHub access can see of `repo` ("owner/name"): the HTTP status of
+/// GET /repos/{repo}, and the token's expiry as GitHub reports it (fine-grained tokens only).
+pub struct RepoAccess {
+    pub status: Option<u16>,
+    pub error: Option<String>,
+    pub token_expires: Option<String>,
+}
+
+pub fn probe_repo(repo: &str, token: Option<&str>) -> RepoAccess {
+    let url = format!("https://api.github.com/repos/{repo}");
+    let token = token.filter(|t| !t.trim().is_empty());
+    let req = reqwest::blocking::Client::builder()
+        .user_agent(UA)
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .map(|c| {
+            let r = c.get(&url).header("Accept", "application/vnd.github+json");
+            match token {
+                Some(t) => r.bearer_auth(t.trim()),
+                None => r,
+            }
+        });
+    match req.and_then(|r| r.send()) {
+        Ok(resp) => RepoAccess {
+            status: Some(resp.status().as_u16()),
+            error: None,
+            token_expires: resp
+                .headers()
+                .get("github-authentication-token-expiration")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string),
+        },
+        Err(e) => RepoAccess { status: None, error: Some(format!("{e}")), token_expires: None },
+    }
+}

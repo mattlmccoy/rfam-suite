@@ -70,3 +70,12 @@ export interface ToolSettings {
   dev_path?: string | null;
   hidden: boolean;
 }
+
+export type CheckStatus = "ok" | "warn" | "fail" | "unknown";
+export interface Check {
+  group: string;
+  label: string;
+  status: CheckStatus;
+  detail: string;
+  fix?: string | null;
+}
