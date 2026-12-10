@@ -21,6 +21,7 @@ export const api = {
   suiteSettings: () =>
     invoke<{
       github_token_set: boolean;
+      lab_key_path?: string | null;
       dropbox_release_dir?: string | null;
       window_mode: "chrome" | "suite" | "browser";
       browser_path?: string | null;
@@ -35,6 +36,8 @@ export const api = {
     browserPath: string | null,
     stopOnClose: boolean,
   ) => invoke<void>("save_suite_settings", { githubToken, dropboxReleaseDir, windowMode, browserPath, stopOnClose }),
+  useLabKey: (path: string) => invoke<void>("use_lab_key", { path }),
+  makeLabKey: (dir: string) => invoke<string>("make_lab_key", { dir }),
   toolSettings: (id: string) => invoke<ToolSettings>("tool_settings", { id }),
   saveToolSettings: (id: string, settings: ToolSettings) => invoke<void>("save_tool_settings", { id, settings }),
   prereqs: (id: string) =>

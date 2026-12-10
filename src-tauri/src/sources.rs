@@ -62,13 +62,13 @@ fn gh_get(url: &str, token: Option<&str>, accept: &str) -> Result<reqwest::block
     let resp = req.send().with_context(|| format!("GET {url}"))?;
     let status = resp.status();
     if status == reqwest::StatusCode::NOT_FOUND && token.is_none() {
-        bail!("can't see its releases. Its GitHub repository is private: add a read-only GitHub token in Settings.");
+        bail!("can't see its releases. Its GitHub repository is private: put the lab key on this computer (Settings, Private tools).");
     }
     if status == reqwest::StatusCode::NOT_FOUND
         || status == reqwest::StatusCode::UNAUTHORIZED
         || status == reqwest::StatusCode::FORBIDDEN
     {
-        bail!("the GitHub token in Settings can't read this repository (HTTP {status}). Give it Contents: Read on it.");
+        bail!("this computer's GitHub access can't read this private repository (HTTP {status}). Use the lab key (Settings, Private tools), or give your token Contents: Read on it.");
     }
     if !status.is_success() {
         bail!("{url}: HTTP {status}");
