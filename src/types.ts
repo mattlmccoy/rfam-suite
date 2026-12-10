@@ -79,3 +79,28 @@ export interface Check {
   detail: string;
   fix?: string | null;
 }
+
+export type BuildStepId = "simulate" | "slice" | "print" | "sinter" | "measure";
+export type BuildStepState = "done" | "running" | "failed" | "next" | "empty";
+export interface BuildItem {
+  label: string;
+  value: string;
+  /** A path the suite can reveal, or a plain value. */
+  kind: "file" | "folder" | "value";
+}
+export interface BuildStep {
+  step: BuildStepId;
+  tool: string;
+  state: BuildStepState;
+  /** One line: what happened, e.g. "FGM solve, 3 levels". */
+  title: string;
+  when?: string | null;
+  items: BuildItem[];
+}
+export interface Build {
+  id: string;
+  part: string;
+  created: string;
+  note?: string | null;
+  steps: BuildStep[];
+}

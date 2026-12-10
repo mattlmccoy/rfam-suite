@@ -5,8 +5,9 @@ import { ask, open as pickPath } from "@tauri-apps/plugin-dialog";
 import { check as checkSuiteUpdate, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { api } from "./api.ts";
-import type { Check, CheckStatus, Overview, ToolView, UpdateInfo } from "./types.ts";
+import type { Build, BuildStepId, Check, CheckStatus, Overview, ToolView, UpdateInfo } from "./types.ts";
 import { iconSvg } from "./icons.ts";
+import { renderBuilds } from "./builds.ts";
 import { buttonsFor, dotClass, groupBySteps, stateLabel, updateAllCandidates, type Action } from "./view.ts";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -19,7 +20,10 @@ let suiteUpdate: Update | null = null;
 let installFix: string | null = null; // set when macOS runs the app from a temporary copy
 let selected: string | null = null; // the tool shown under the row
 const progress = new Map<string, string>(); // last install line per tool
-let tab: "tools" | "health" | "settings" = "tools";
+let tab: "tools" | "builds" | "health" | "settings" = "tools";
+let builds: Build[] = [];
+let selBuild: string | null = null;
+let openStep: BuildStepId | null = null;
 let health: Check[] | null = null; // last "Check computer" result
 let healthAt = "";
 let healthRunning = false;
@@ -46,6 +50,7 @@ function render() {
   $("#tools-tab").hidden = tab !== "tools";
   $("#settings-tab").hidden = tab !== "settings";
   $("#health-tab").hidden = tab !== "health";
+  $("#builds-tab").hidden = tab !== "builds";
   document.querySelectorAll<HTMLButtonElement>(".tab").forEach((b) =>
     b.setAttribute("aria-selected", String(b.dataset.tab === tab)),
   );
@@ -211,6 +216,17 @@ function applyTheme() {
 }
 darkQuery.addEventListener("change", applyTheme);
 applyTheme();
+
+// ------------------------------------------------------------------------- builds
+
+async function loadBuilds() {
+  builds = await api.builds().catch(() => []);
+  drawBuilds();
+}
+
+function drawBuilds() {
+  $("#builds-tab").innerHTML = renderBuilds(builds, selBuild, openStep);
+}
 
 // ------------------------------------------------------------------------- check computer
 
@@ -587,7 +603,7 @@ async function updateAll() {
 
 document.addEventListener("click", async (ev) => {
   const target = ev.target as HTMLElement;
-  const el = target.closest<HTMLElement>("[data-act],[data-act2],[data-tab],[data-pick],[data-installv],[data-update-all],[data-suite-update],[data-finish-install]");
+  const el = target.closest<HTMLElement>("[data-act],[data-act2],[data-tab],[data-pick],[data-installv],[data-update-all],[data-suite-update],[data-finish-install],[data-health],[data-build],[data-bstep],[data-bact]");
   if (!el) {
     const app = target.closest<HTMLElement>("[data-sel]");
     if (app && app.dataset.sel !== selected) {
@@ -606,6 +622,17 @@ document.addEventListener("click", async (ev) => {
     render();
     if (tab === "settings") renderSettings();
     if (tab === "health") (health ? renderHealth() : runHealth());
+    if (tab === "builds") await loadBuilds();
+  } else if (el.dataset.build) {
+    selBuild = el.dataset.build;
+    openStep = null;
+    drawBuilds();
+  } else if (el.dataset.bstep && !el.dataset.bact) {
+    const s = el.dataset.bstep as BuildStepId;
+    openStep = openStep === s ? null : s;
+    drawBuilds();
+  } else if (el.dataset.bact) {
+    toast("Coming in the next release: this view is a preview with sample builds.");
   } else if (el.dataset.health === "run") await runHealth();
   else if (el.dataset.health === "copy") {
     await navigator.clipboard.writeText(healthReport()).then(
