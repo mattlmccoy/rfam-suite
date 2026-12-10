@@ -33,3 +33,13 @@ test("time helpers", () => {
   assert.equal(ago(null), "not seen since the suite started");
   assert.equal(ago(300), "5 min ago");
 });
+
+test("the phone app's tool icons match the suite's", async () => {
+  const { ICONS } = await import("./icons.ts");
+  const { readFileSync } = await import("node:fs");
+  const html = readFileSync(new URL("../src-tauri/companion/index.html", import.meta.url), "utf8");
+  for (const id of ["tc", "flir", "vpi", "heatr", "rfam-slicer", "ids", "rip"]) {
+    assert.ok(html.includes(JSON.stringify(ICONS[id].glyph)), `phone icon for ${id} differs from src/icons.ts`);
+    assert.ok(html.includes(JSON.stringify(ICONS[id].color)), `phone colour for ${id} differs`);
+  }
+});

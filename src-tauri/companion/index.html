@@ -10,77 +10,130 @@
 <link rel="icon" href="/icon.svg">
 <title>RFAM rig</title>
 <style>
-:root{color-scheme:light dark;
---bg:light-dark(#f4f5f7,#111316);--card:light-dark(#fff,#171a1e);--raised:light-dark(#eef0f3,#1f2329);--inset:light-dark(#f9fafb,#0c0e11);
---hair:light-dark(rgba(17,19,22,.1),rgba(232,235,240,.09));--hair2:light-dark(rgba(17,19,22,.16),rgba(232,235,240,.15));
---ink:light-dark(#16191d,#e8ebf0);--ink2:light-dark(#474e59,#a4abb5);--muted:light-dark(#68707d,#80889a);
---acc:light-dark(#a35a00,#ffb454);--accf:light-dark(#f5a623,#ffb454);--live:light-dark(#1e9a5e,#4cc38a);--stop:light-dark(#c62828,#e5484d);
---mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
-#app{height:100%;display:flex;flex-direction:column}
-header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--hair)}
-header b{font-size:18px}
-.mode{font:500 12px var(--mono);padding:4px 9px;border-radius:999px;border:1px solid var(--hair2);color:var(--ink2);white-space:nowrap}
-.mode.ctl{border-color:var(--acc);color:var(--acc)}
-.banner{margin:10px 14px 0;padding:10px 12px;border-radius:10px;font-size:14px;background:color-mix(in srgb,var(--stop) 14%,var(--card));border:1px solid var(--stop)}
-.banner.info{background:var(--card);border-color:var(--hair2)}
-main{flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
-.pn{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:12px}
-.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
-.lbl{color:var(--muted);font-size:12px}
-.big{font:500 30px/1.1 var(--mono);font-variant-numeric:tabular-nums}
-.big small{font-size:14px;color:var(--muted)}
-.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
-.st{display:inline-flex;align-items:center;gap:6px;font:500 13px var(--mono)}
-.dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}
-.dot.on{background:var(--accf)}.dot.ok{background:var(--live)}.dot.bad{background:var(--stop)}
-.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.mini{background:var(--inset);border:1px solid var(--hair);border-radius:8px;padding:7px 9px}
-.mini .num{font-size:17px}
-button{font:inherit}
-.b{min-height:46px;border-radius:10px;border:1px solid var(--hair2);background:var(--raised);color:var(--ink);font-weight:500;padding:0 12px;width:100%}
-.b.pri{background:var(--accf);color:#16191d;border-color:transparent}
-.b:disabled{opacity:.4}
-.b.pri:disabled{background:var(--raised);color:var(--ink)}
-.b.hold{position:relative;overflow:hidden}
-.b.hold i{position:absolute;inset:0;background:color-mix(in srgb,var(--accf) 55%,transparent);transform-origin:left;transform:scaleX(0)}
-.b.hold span{position:relative}
-.step{display:grid;grid-template-columns:52px 1fr 52px;gap:8px;align-items:center}
-.step .num{text-align:center;font-size:22px}
-input{font:16px var(--mono);height:44px;border-radius:10px;border:1px solid var(--hair2);background:var(--inset);color:var(--ink);padding:0 10px;width:100%}
-.bar{height:7px;background:var(--raised);border-radius:4px;overflow:hidden;margin-top:8px}
-.bar i{display:block;height:100%;background:var(--accf)}
-.tile .st{display:flex;margin-top:2px}
-.tile{display:grid;grid-template-columns:38px 1fr auto;gap:10px;align-items:center;text-align:left;width:100%;color:inherit;background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:10px 12px}
-.ico{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;background:var(--raised);font:600 12px var(--mono);color:var(--acc)}
-.note{font-size:13px;color:var(--muted)}
-.stop{flex:none;margin:8px 14px 10px;height:58px;border:0;border-radius:14px;background:var(--stop);color:#fff;font-size:18px;font-weight:650;letter-spacing:.01em}
-.stop:active{filter:brightness(.85)}
-nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--hair);padding-bottom:env(safe-area-inset-bottom);background:var(--card)}
-nav button{height:52px;border:0;background:none;color:var(--muted);font-weight:500}
-nav button[aria-selected=true]{color:var(--acc)}
-.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;z-index:5}
-.sheet>div{background:var(--card);width:100%;border-radius:16px 16px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
-.toast{position:fixed;left:14px;right:14px;top:calc(60px + env(safe-area-inset-top));background:var(--ink);color:var(--bg);padding:10px 12px;border-radius:10px;font-size:14px;z-index:6}
-.pair{padding:24px 18px;display:flex;flex-direction:column;gap:12px;max-width:460px;margin:0 auto;width:100%}
-h1{font-size:26px;line-height:1.1;margin:8px 0 0}
+/* Same look as the RFAM Suite (src/styles.css): graphite chrome, FLIR amber as the only accent,
+   one status dot that means the same everywhere. Red is used for STOP and faults only. */
+:root {
+  color-scheme: dark;
+  --bg: #111316; --card: #171a1e; --raised: #1f2329; --raised-hover: #262a31; --inset: #0c0e11; --top-bg: rgba(17,19,22,.94);
+  --hair: rgba(232,235,240,.08); --hair-2: rgba(232,235,240,.14);
+  --fg: #e8ebf0; --fg-2: #a4abb5; --muted: #80889a; --on-strong: #0c0e11;
+  --accent: #ffb454; --accent-fill: #ffb454; --accent-line: rgba(255,180,84,.55);
+  --live: #4cc38a; --stop: #e5484d;
+  --hi: inset 0 1px 0 rgba(255,255,255,.06); --lift: none; --pop: 0 8px 24px rgba(0,0,0,.4);
+  --tile: #15181d; --tile-line: .55; --tile-tint: .10;
+  --font-ui: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: light) { :root {
+  color-scheme: light;
+  --bg: #f4f5f7; --card: #ffffff; --raised: #eef0f3; --raised-hover: #e4e7eb; --inset: #f9fafb; --top-bg: rgba(244,245,247,.92);
+  --hair: rgba(17,19,22,.08); --hair-2: rgba(17,19,22,.15);
+  --fg: #16191d; --fg-2: #474e59; --muted: #68707d; --on-strong: #ffffff;
+  --accent: #a35a00; --accent-fill: #f5a623; --accent-line: rgba(196,112,0,.5);
+  --live: #1e9a5e; --stop: #c62828;
+  --hi: 0 0 0 transparent; --lift: 0 1px 2px rgba(17,19,22,.06); --pop: 0 8px 24px rgba(17,19,22,.14);
+  --tile: #ffffff; --tile-line: .45; --tile-tint: .08;
+} .app-svg { color: var(--ic-l) !important; } }
+* { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; margin: 0; background: var(--bg); color: var(--fg); }
+body { font: 14px/20px var(--font-ui); -webkit-font-smoothing: antialiased; }
+#app { height: 100%; display: flex; flex-direction: column; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mono, .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.top { background: var(--top-bg); backdrop-filter: blur(8px); border-bottom: 1px solid var(--hair); padding: calc(8px + env(safe-area-inset-top)) 16px 8px; display: grid; gap: 8px; }
+.top-r { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.logo { font-weight: 500; font-size: 16px; white-space: nowrap; }
+.pill { font: 12px var(--font-mono); height: 24px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 6px; border: 1px solid var(--hair-2); color: var(--fg-2); white-space: nowrap; }
+.pill.ctl { border-color: var(--accent-line); color: var(--accent); }
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 2px; border-radius: 8px; background: var(--raised); border: 1px solid var(--hair); }
+.tab { all: unset; cursor: pointer; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 6px; color: var(--fg-2); }
+.tab[aria-selected="true"] { color: var(--fg); background: var(--card); box-shadow: var(--hi), var(--lift); }
+main { flex: 1; overflow-y: auto; padding: 12px 16px; display: grid; gap: 8px; align-content: start; }
+.banner { margin: 8px 16px 0; padding: 10px 12px; border-radius: 10px; font-size: 13px; background: var(--card); border: 1px solid var(--stop); }
+.note-box { padding: 10px 12px; border-radius: 10px; font-size: 13px; background: var(--card); border: 1px solid var(--accent-line); color: var(--fg); }
+.tool { display: grid; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--card); border: 1px solid var(--hair); box-shadow: var(--lift); text-align: left; width: 100%; }
+button.tool { cursor: pointer; }
+.tool-h { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; }
+.tool-h b { font-weight: 500; display: block; }
+.tool-h small { font-family: var(--font-mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
+.st { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.app-svg { display: block; color: var(--ic); }
+.app-svg .tile { fill: var(--tile); stroke: currentColor; stroke-opacity: var(--tile-line); }
+.app-svg .tint { fill: currentColor; fill-opacity: var(--tile-tint); }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
+.dot.on { background: var(--live); }
+.dot.off { box-shadow: inset 0 0 0 1.5px var(--muted); }
+.dot.attn { background: var(--accent-fill); }
+.dot.bad { background: var(--stop); }
+.read { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.big { font: 500 28px/32px var(--font-mono); font-variant-numeric: tabular-nums; }
+.big small { font-size: 13px; color: var(--muted); font-weight: 400; }
+.lbl { color: var(--muted); font-size: 12px; }
+.kv { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 0; font-size: 12px; padding-top: 10px; border-top: 1px solid var(--hair); }
+.kv div { display: flex; justify-content: space-between; gap: 8px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; font-family: var(--font-mono); color: var(--fg); white-space: nowrap; }
+.list { display: grid; gap: 4px; font-size: 13px; }
+.list div { display: flex; justify-content: space-between; gap: 8px; }
+.row { display: flex; gap: 8px; }
+.row > * { flex: 1; }
+.btn { display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--hair-2); background: var(--raised); color: var(--fg); font-size: 14px; cursor: pointer; white-space: nowrap; box-shadow: var(--hi), var(--lift); }
+.btn:active { background: var(--raised-hover); transform: scale(.98); }
+.btn:disabled { opacity: .5; cursor: default; transform: none; }
+.btn.primary { background: var(--fg); color: var(--on-strong); border-color: var(--fg); font-weight: 500; }
+.btn.accent { border-color: var(--accent-line); color: var(--accent); }
+.btn.hold { position: relative; overflow: hidden; }
+.btn.hold i { position: absolute; inset: 0; background: var(--accent-fill); opacity: .35; transform-origin: left; transform: scaleX(0); }
+.btn.hold span { position: relative; }
+.step { display: grid; grid-template-columns: 56px 1fr 56px; gap: 8px; align-items: center; }
+.step .num { text-align: center; font-size: 20px; }
+.field { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+input { height: 40px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--hair-2); background: var(--inset); font: 16px var(--font-mono); width: 100%; }
+.bar { height: 4px; background: var(--raised); border-radius: 2px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent-fill); }
+.note { font-size: 12px; color: var(--muted); margin: 0; }
+.fault { color: var(--stop); font-size: 13px; }
+.stopbar { padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--hair); background: var(--top-bg); }
+.stop { width: 100%; height: 52px; border: 0; border-radius: 10px; background: var(--stop); color: #fff; font-size: 16px; font-weight: 500; letter-spacing: .02em; }
+.stop:active { filter: brightness(.85); }
+.sheet { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; z-index: 5; }
+.sheet > div { background: var(--card); border-top: 1px solid var(--hair-2); width: 100%; border-radius: 12px 12px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); display: grid; gap: 10px; }
+.sheet b { font-weight: 500; font-size: 16px; }
+.toast { position: fixed; left: 16px; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); margin: 0; padding: 10px 14px; border-radius: 8px; background: var(--raised); border: 1px solid var(--hair-2); box-shadow: var(--pop); font-size: 13px; z-index: 6; }
+.pair { padding: 24px 16px; display: grid; gap: 12px; max-width: 460px; margin: 0 auto; width: 100%; }
+h1 { font-size: 22px; line-height: 28px; font-weight: 500; margin: 8px 0 0; }
 </style>
 </head>
 <body>
 <div id="app"></div>
 <script>
 {
+// Tool icons, copied from the suite's src/icons.ts (a test checks they match).
+const ICONS = {
+  "tc": { color: "#ff5c8a", light: "#cf2d63", glyph: "<path d=\"M4 5h16\"/><path d=\"M4 19h16\"/><path d=\"M8 8c-1 1.3 1 2.7 0 4s1 2.7 0 4\"/><path d=\"M12 8c-1 1.3 1 2.7 0 4s1 2.7 0 4\"/><path d=\"M16 8c-1 1.3 1 2.7 0 4s1 2.7 0 4\"/>" },
+  "flir": { color: "#35d0c8", light: "#0b8f88", glyph: "<rect x=\"3\" y=\"7\" width=\"18\" height=\"12\" rx=\"2\"/><circle cx=\"12\" cy=\"13\" r=\"3.5\"/><path d=\"M8 7l1.5-2.5h5L16 7\"/><path d=\"M17.5 10h.5\"/>" },
+  "vpi": { color: "#ffb454", light: "#b06a00", glyph: "<path d=\"M3 6h18\"/><rect x=\"9.5\" y=\"6\" width=\"5\" height=\"6\" rx=\"1\"/><path d=\"M12 12v2\"/><path d=\"M12 15.5v.5\"/><path d=\"M5 19h14\"/><path d=\"M5 6v13M19 6v13\"/>" },
+  "heatr": { color: "#ff7a45", light: "#d0501a", glyph: "<path d=\"M7 17c-1.5-2 1.5-3 0-5s1.5-3 0-5\"/><path d=\"M12 17c-1.5-2 1.5-3 0-5s1.5-3 0-5\"/><path d=\"M17 17c-1.5-2 1.5-3 0-5s1.5-3 0-5\"/><path d=\"M4 20h16\"/>" },
+  "rfam-slicer": { color: "#b48cff", light: "#7344d4", glyph: "<path d=\"M12 4 20 8l-8 4-8-4z\"/><path d=\"m4 12 8 4 8-4\"/><path d=\"m4 16 8 4 8-4\"/>" },
+  "ids": { color: "#4c8dff", light: "#2160e0", glyph: "<path d=\"M12 3.5c-2.8 4-6 7.4-6 10.8a6 6 0 0 0 12 0c0-3.4-3.2-6.8-6-10.8z\"/><path d=\"M9.2 14.6c.3 1.6 1.4 2.6 3 2.7\"/>" },
+  "rip": { color: "#e08cd6", light: "#a8379b", glyph: "<path d=\"M6 3.5h8l4 4v13H6z\"/><path d=\"M14 3.5v4h4\"/><path d=\"M9 11.5h.01M12 11.5h.01M15 11.5h.01M9 14.5h.01M12 14.5h.01M15 14.5h.01M9 17.5h.01M12 17.5h.01\"/>" }
+};
+const iconSvg = (id, size = 32) => {
+  const ic = ICONS[id] || { color: "#ffb454", light: "#b06a00", glyph: "" };
+  return `<svg class="app-svg" viewBox="0 0 56 56" width="${size}" height="${size}" style="--ic:${ic.color};--ic-l:${ic.light}" aria-hidden="true">
+    <rect class="tile" x="0.75" y="0.75" width="54.5" height="54.5" rx="13" stroke-width="1.5"/><rect class="tint" x="0.75" y="0.75" width="54.5" height="54.5" rx="13"/>
+    <g transform="translate(13 13) scale(1.25)" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ic.glyph}</g></svg>`;
+};
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k,v); } catch {} } };
 let token = store.get("rfam-token");
 let screen = store.get("rfam-screen") || "rig";
-let st = null, lastOk = 0, sp = null, sheet = null, toastT = 0, prev = null, wake = null;
+let st = null, lastOk = 0, sp = null, sheet = null, toastT = 0, prev = null, wake = null, holding = false;
 
 function toast(msg, ms = 4000) {
-  let t = $(".toast"); if (!t) { t = document.createElement("div"); t.className = "toast"; document.body.append(t); }
+  let t = $(".toast"); if (!t) { t = document.createElement("p"); t.className = "toast"; t.setAttribute("role", "status"); document.body.append(t); }
   t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, ms);
 }
 async function call(method, path, body) {
@@ -102,14 +155,12 @@ async function stop(scope) {
   } catch (e) { toast("STOP did not get through: " + e.message + ". Use the physical e-stop.", 12000); }
   poll();
 }
-function ask(title, text, yes, fn) {
-  sheet = { title, text, yes, fn }; renderSheet();
-}
+function ask(title, text, yes, fn) { sheet = { title, text, yes, fn }; renderSheet(); }
 function renderSheet() {
   document.querySelector(".sheet")?.remove();
   if (!sheet) return;
   const d = document.createElement("div"); d.className = "sheet";
-  d.innerHTML = `<div><b style="font-size:18px">${esc(sheet.title)}</b><div class="note">${esc(sheet.text)}</div><button class="b pri" data-k="yes">${esc(sheet.yes)}</button><button class="b" data-k="no">Cancel</button></div>`;
+  d.innerHTML = `<div><b>${esc(sheet.title)}</b><p class="note">${esc(sheet.text)}</p><button class="btn primary" data-k="yes">${esc(sheet.yes)}</button><button class="btn" data-k="no">Cancel</button></div>`;
   d.addEventListener("click", (e) => { const k = e.target.closest("[data-k]")?.dataset.k; if (k === "yes") { const f = sheet.fn; sheet = null; renderSheet(); f(); } else if (k === "no" || e.target === d) { sheet = null; renderSheet(); } });
   document.body.append(d);
 }
@@ -120,9 +171,9 @@ function renderPair() {
   const guess = /iPhone/.test(navigator.userAgent) ? "iPhone" : /iPad/.test(navigator.userAgent) ? "iPad" : /Android/.test(navigator.userAgent) ? "Android phone" : "Phone";
   $("#app").innerHTML = `<div class="pair"><h1>Pair this phone with the RFAM Suite</h1>
     <p class="note">In the suite on the lab computer, open the Phone tab and click Pair a phone. Scan the code, or type the six digits here.</p>
-    <label class="lbl" for="code">Pairing code</label><input id="code" inputmode="numeric" maxlength="6" value="${esc(code)}" autocomplete="one-time-code">
-    <label class="lbl" for="name">Name this phone</label><input id="name" maxlength="40" value="${esc(guess)}">
-    <button class="b pri" id="go">Pair</button>
+    <label class="field">Pairing code<input id="code" inputmode="numeric" maxlength="6" value="${esc(code)}" autocomplete="one-time-code"></label>
+    <label class="field">Name this phone<input id="name" maxlength="40" value="${esc(guess)}"></label>
+    <button class="btn primary" id="go">Pair</button>
     <p class="note">This phone starts in monitor mode: it sees the rig and can STOP it. Control is given at the lab computer, for a set time.</p></div>`;
   $("#go").onclick = async () => {
     try {
@@ -136,12 +187,13 @@ function renderPair() {
 const n = (v, d = 0) => (typeof v === "number" && isFinite(v)) ? v.toFixed(d) : "–";
 const dur = (s) => { if (typeof s !== "number" || !isFinite(s)) return "–"; s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h} h ${m} min` : `${m}:${String(x).padStart(2, "0")}`; };
 const ctlMine = () => !!st?.control?.mine;
+// Same dot as the suite: green = running, amber = busy (RF on, printing, recording), ring = off.
 function tcState(tc) {
-  if (!tc?.up) return ["", "Not running"];
-  if (tc.state === "fault") return ["bad", "FAULT"];
-  if (tc.rf_on) return ["on", "RF ON"];
-  if (tc.state === "disconnected" || tc.state === "idle") return ["", "Not connected"];
-  return [tc.armed ? "ok" : "", tc.armed ? "Armed, RF off" : "Disarmed"];
+  if (!tc?.up) return ["off", "Not running"];
+  if (tc.state === "fault") return ["bad", "Fault"];
+  if (tc.rf_on) return ["attn", "RF on"];
+  if (tc.state === "disconnected" || tc.state === "idle") return ["off", "Not connected"];
+  return ["on", tc.armed ? "Armed, RF off" : "Disarmed"];
 }
 function printEta(p) {
   if (!p || !p.n_steps || !p.step_index || !p.elapsed_s) return null;
@@ -153,84 +205,84 @@ function hottest(st) {
   const all = rois.length ? rois : tcR;
   return all.length ? all.reduce((a, b) => (b.max_c > a.max_c ? b : a)) : null;
 }
+const head = (id, name, dot, word, right = "") =>
+  `<div class="tool-h">${iconSvg(id)}<div><b>${esc(name)}</b><span class="st"><span class="dot ${dot}"></span>${word}</span></div><small>${right}</small></div>`;
+const kv = (pairs) => `<dl class="kv">${pairs.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 
 // ------------------------------------------------------------------ screens
 function rigScreen() {
   const tc = st.tc, v = st.vpi, f = st.flir, [cls, word] = tcState(tc), p = v.print || {}, hot = hottest(st);
   const jobs = (st.jobs || []).filter((j) => !["tc", "vpi", "flir"].includes(j.id));
+  const rec = f.recording === "recording";
   return `
-  <button class="tile" data-go="rf"><div class="ico">RF</div><div><b>T&amp;C generator</b><div class="st"><span class="dot ${cls}"></span>${esc(word)}${tc.rf_on ? " · " + n(tc.forward_w) + " W" : ""}</div></div><span class="num">${tc.rf_clock?.burn_s != null ? dur(tc.rf_clock.burn_s) : ""}</span></button>
-  <button class="tile" data-go="rf"><div class="ico">IR</div><div><b>FLIR camera</b><div class="st"><span class="dot ${f.up ? (f.recording === "recording" ? "on" : "ok") : ""}"></span>${f.up ? (f.recording === "recording" ? "Recording" : "Live") + (hot ? " · max " + n(hot.max_c, 1) + " °C" : "") : "Not running"}</div></div><span class="num">${f.recording === "recording" ? "REC" : ""}</span></button>
-  <button class="tile" data-go="printer"><div class="ico">PR</div><div><b>Printer</b><div class="st"><span class="dot ${!v.up ? "" : v.estop ? "bad" : p.state === "running" ? "on" : "ok"}"></span>${!v.up ? "Not running" : v.estop ? "E-stop" : esc(p.state || "idle")}${v.job?.name ? " · " + esc(v.job.name) : ""}</div></div><span class="num">${p.n_layers ? (p.print_layer ?? p.layer) + "/" + p.n_layers : ""}</span></button>
-  ${jobs.map((j) => `<div class="tile"><div class="ico">${esc(j.name.slice(0, 2).toUpperCase())}</div><div><b>${esc(j.name)}</b><div class="st">${j.busy.length ? esc(j.busy.join(", ")) : "idle"}</div></div><span></span></div>`).join("")}
-  <p class="note">${ctlMine() ? "" : "Monitor mode: STOP always works here. To control the rig from this phone, give it control in the suite's Phone tab."}</p>`;
+  <button class="tool" data-go="rf">${head("tc", "RF generator", cls, esc(word) + (tc.rf_on ? " · " + n(tc.forward_w) + " W" : ""), tc.rf_on ? dur(tc.rf_clock?.burn_s) : "")}</button>
+  <button class="tool" data-go="rf">${head("flir", "FLIR", f.up ? (rec ? "attn" : "on") : "off", f.up ? (rec ? "Recording" : "Live") + (hot ? " · max " + n(hot.max_c, 1) + " °C" : "") : "Not running", rec ? "REC" : "")}</button>
+  <button class="tool" data-go="printer">${head("vpi", "Printer", !v.up ? "off" : v.estop ? "bad" : busyPrint(p) ? "attn" : "on", !v.up ? "Not running" : v.estop ? "E-stop" : esc(p.state || "idle") + (v.job?.name ? " · " + esc(v.job.name) : ""), p.n_layers ? (p.print_layer ?? p.layer) + "/" + p.n_layers : "")}</button>
+  ${jobs.map((j) => `<div class="tool">${head(j.id, j.name, j.busy.length ? "attn" : "on", j.busy.length ? esc(j.busy.join(", ")) : "idle")}</div>`).join("")}
+  ${ctlMine() ? "" : `<p class="note">Monitor mode: STOP always works. To control the rig from this phone, give it control in the suite's Phone tab.</p>`}`;
 }
+const busyPrint = (p) => p.state === "running";
 
 function rfScreen() {
   const tc = st.tc, f = st.flir, [cls, word] = tcState(tc), lim = tc.limits || {}, mine = ctlMine();
   if (sp == null || !mine) sp = Math.round(tc.setpoint_w ?? 0);
-  const hot = hottest(st), rois = (f.rois || []).filter((r) => r.name);
-  if (!tc.up) return `<div class="pn"><b>T&amp;C generator isn't running</b><div class="note">Start it from the suite on the lab computer.</div></div>` + flirPanel(f, rois, mine);
+  const hot = hottest(st);
+  if (!tc.up) return `<div class="tool">${head("tc", "RF generator", "off", "Not running")}<p class="note">Start it from the suite on the lab computer.</p></div>` + flirPanel(f, mine);
   return `
-  <div class="pn"><div class="row"><span class="st"><span class="dot ${cls}"></span>${esc(word)}</span><span class="lbl">${tc.frequency_hz ? n(tc.frequency_hz / 1e6, 2) + " MHz" : ""}</span></div>
-    <div class="row" style="margin-top:6px"><div><div class="lbl">Forward</div><div class="big">${n(tc.forward_w)}<small> W</small></div></div>
-    <div style="text-align:right"><div class="lbl">Reflected</div><div class="big">${n(tc.reverse_w)}<small> W · ${n((tc.reflected_fraction || 0) * 100, 1)}%</small></div></div></div>
-    ${(tc.fault_reasons || []).length ? `<div class="banner" style="margin:8px 0 0">Fault: ${esc(tc.fault_reasons.join(", "))}</div>` : ""}
-    ${(tc.warnings || []).length ? `<div class="note" style="margin-top:6px">${esc(tc.warnings.join(" · "))}</div>` : ""}</div>
-  <div class="g2">
-    <div class="mini"><div class="lbl">Hottest ROI</div><div class="num">${hot ? n(hot.max_c, 1) + " °C" : "–"}</div></div>
-    <div class="mini"><div class="lbl">Over-temp trip</div><div class="num">${n(lim.temperature_c_trip, 0)} °C</div></div>
-    <div class="mini"><div class="lbl">RF on time</div><div class="num">${dur(tc.rf_clock?.burn_s ?? tc.rf_clock?.run_rf_on_s)}</div></div>
-    <div class="mini"><div class="lbl">Generator temp</div><div class="num">${n(tc.temperature_c, 0)} °C</div></div>
+  <div class="tool">${head("tc", "RF generator", cls, esc(word), tc.frequency_hz ? n(tc.frequency_hz / 1e6, 2) + " MHz" : "")}
+    <div class="read"><div><div class="lbl">Forward</div><div class="big">${n(tc.forward_w)}<small> W</small></div></div>
+      <div style="text-align:right"><div class="lbl">Reflected</div><div class="big">${n(tc.reverse_w)}<small> W · ${n((tc.reflected_fraction || 0) * 100, 1)}%</small></div></div></div>
+    ${(tc.fault_reasons || []).length ? `<div class="fault">Fault: ${esc(tc.fault_reasons.join(", "))}. Clear it at the desk.</div>` : ""}
+    ${(tc.warnings || []).length ? `<p class="note">${esc(tc.warnings.join(" · "))}</p>` : ""}
+    ${kv([["Hottest ROI", hot ? n(hot.max_c, 1) + " °C" : "–"], ["Over-temp trip", n(lim.temperature_c_trip, 0) + " °C"], ["RF on time", dur(tc.rf_clock?.burn_s ?? tc.rf_clock?.run_rf_on_s)], ["Generator", n(tc.temperature_c, 0) + " °C"]])}
+    ${tc.ramp?.running ? `<p class="note">Ramp running: ${n(tc.ramp.output_w)} → ${n(tc.ramp.target_w)} W</p>` : ""}
+    ${tc.timer?.running ? `<p class="note">Timer: ${dur(tc.timer.remaining_s)} left</p>` : ""}
   </div>
-  ${tc.ramp?.running ? `<div class="pn note">Ramp running: ${n(tc.ramp.output_w)} → ${n(tc.ramp.target_w)} W (set at the desk)</div>` : ""}
-  ${tc.timer?.running ? `<div class="pn note">Timer: ${dur(tc.timer.remaining_s)} left</div>` : ""}
-  <div class="pn"><div class="row"><span class="lbl">Setpoint (limit ${n(lim.max_forward_w)} W)</span><span class="lbl">now ${n(tc.setpoint_w)} W</span></div>
-    <div class="step" style="margin-top:6px"><button class="b" data-sp="-10" ${mine ? "" : "disabled"}>−10</button><span class="num" id="spv">${sp} W</span><button class="b" data-sp="10" ${mine ? "" : "disabled"}>+10</button></div>
-    <button class="b" style="margin-top:8px" id="sp-apply" ${mine ? "" : "disabled"}>Set ${sp} W</button></div>
-  <div class="g2">
-    ${tc.rf_on ? `<button class="b" data-free="rf_off">RF off</button>` : `<button class="b hold" id="rf-on" ${mine && tc.armed && tc.state !== "fault" ? "" : "disabled"}><i></i><span>Hold for RF on</span></button>`}
-    <button class="b" id="mark" ${f.recording === "recording" ? "" : "disabled"}>Mark event</button>
+  <div class="tool"><div class="read"><span class="lbl">Setpoint, limit ${n(lim.max_forward_w)} W</span><span class="lbl">now ${n(tc.setpoint_w)} W</span></div>
+    <div class="step"><button class="btn" data-sp="-10" ${mine ? "" : "disabled"}>−10</button><span class="num" id="spv">${sp} W</span><button class="btn" data-sp="10" ${mine ? "" : "disabled"}>+10</button></div>
+    <button class="btn primary" id="sp-apply" ${mine ? "" : "disabled"}>Set ${sp} W</button>
+    <div class="row">${tc.rf_on ? `<button class="btn" data-free="rf_off">RF off</button>` : `<button class="btn accent hold" id="rf-on" ${mine && tc.armed && tc.state !== "fault" ? "" : "disabled"}><i></i><span>Hold for RF on</span></button>`}
+      <button class="btn" id="mark" ${f.recording === "recording" ? "" : "disabled"}>Mark event</button></div>
+    ${!tc.armed ? `<p class="note">Disarmed. Arming happens at the desk only.</p>` : ""}
   </div>
-  ${st.deadman?.mine ? `<div class="banner info">RF was turned on from this phone. Keep this screen open: if it stops checking in for ${st.deadman.seconds} s, the suite turns RF off.</div>`
-    : !tc.armed ? `<p class="note">The generator is disarmed. Arming happens at the desk only.</p>` : ""}
-  ${flirPanel(f, rois, mine)}`;
+  ${st.deadman?.mine ? `<div class="note-box">RF was turned on from this phone. Keep this screen open: if it stops checking in for ${st.deadman.seconds} s, the suite turns RF off.</div>` : ""}
+  ${flirPanel(f, mine)}`;
 }
 
-function flirPanel(f, rois, mine) {
-  if (!f.up) return `<div class="pn"><b>FLIR</b> <span class="note">not running</span></div>`;
-  return `<div class="pn"><div class="row"><b>FLIR ROIs</b><span class="st"><span class="dot ${f.recording === "recording" ? "on" : f.live ? "ok" : ""}"></span>${f.recording === "recording" ? "Recording" : f.live ? "Live" : "No frames"}</span></div>
-    ${rois.length ? rois.map((r) => `<div class="row" style="margin-top:4px"><span>${esc(r.name)}</span><span class="num">${r.valid ? "max " + n(r.max_c, 1) + " · mean " + n(r.mean_c, 1) + " °C" : "–"}</span></div>`).join("") : `<div class="note">No ROIs drawn in the FLIR tool.</div>`}
-    <button class="b" style="margin-top:10px" data-rec="${f.recording === "recording" ? "stop" : "start"}" ${mine ? "" : "disabled"}>${f.recording === "recording" ? "Stop recording" : "Start recording"}</button></div>`;
+function flirPanel(f, mine) {
+  if (!f.up) return `<div class="tool">${head("flir", "FLIR", "off", "Not running")}</div>`;
+  const rec = f.recording === "recording", rois = (f.rois || []).filter((r) => r.name);
+  return `<div class="tool">${head("flir", "FLIR", rec ? "attn" : f.live ? "on" : "off", rec ? "Recording" : f.live ? "Live" : "No frames")}
+    ${rois.length ? `<div class="list">${rois.map((r) => `<div><span>${esc(r.name)}</span><span class="num">${r.valid ? "max " + n(r.max_c, 1) + " · mean " + n(r.mean_c, 1) + " °C" : "–"}</span></div>`).join("")}</div>` : `<p class="note">No ROIs drawn in the FLIR tool.</p>`}
+    <button class="btn" data-rec="${rec ? "stop" : "start"}" ${mine ? "" : "disabled"}>${rec ? "Stop recording" : "Start recording"}</button></div>`;
 }
 
 function printerScreen() {
   const v = st.vpi, p = v.print || {}, m = v.meteor || {}, mine = ctlMine();
-  if (!v.up) return `<div class="pn"><b>Printer isn't running</b><div class="note">Start it from the suite on the lab computer.</div></div>`;
+  if (!v.up) return `<div class="tool">${head("vpi", "Printer", "off", "Not running")}<p class="note">Start it from the suite on the lab computer.</p></div>`;
   const pct = p.n_steps ? Math.round(100 * p.step_index / p.n_steps) : 0, eta = printEta(p), busy = p.state === "running" || p.state === "paused";
   const clean = m.clean && m.clean.state === "running" ? m.clean : null;
   return `
-  ${v.estop ? `<div class="banner">The printer is in E-stop. Release it at the desk.</div>` : ""}
-  <div class="pn"><div class="row"><b class="num" style="font-size:13px">${esc(v.job?.name || "No job loaded")}</b><span class="st"><span class="dot ${p.state === "running" ? "on" : busy ? "ok" : ""}"></span>${esc(p.state || "idle")}${p.macro ? " · " + esc(p.macro) : ""}</span></div>
-    <div class="row" style="margin-top:4px"><div class="big">${p.print_layer ?? p.layer ?? 0}<small> / ${p.n_layers || v.job?.layers || 0}</small></div><span class="lbl">${eta != null ? "about " + dur(eta) + " left" : esc(p.phase || "")}</span></div>
+  ${v.estop ? `<div class="tool"><div class="fault">The printer is in E-stop. Release it at the desk.</div></div>` : ""}
+  <div class="tool">${head("vpi", v.job?.name || "No job loaded", p.state === "running" ? "attn" : "on", esc(p.state || "idle") + (p.macro ? " · " + esc(p.macro) : ""), eta != null ? "about " + dur(eta) + " left" : "")}
+    <div class="read"><div class="big">${p.print_layer ?? p.layer ?? 0}<small> / ${p.n_layers || v.job?.layers || 0} layers</small></div><span class="lbl">${esc(p.phase || "")}</span></div>
     <div class="bar"><i style="width:${pct}%"></i></div>
-    ${p.reason ? `<div class="note" style="margin-top:6px">${esc(p.reason)}</div>` : ""}</div>
-  <div class="g2">
-    <button class="b pri" data-act="print_pause" ${mine && p.state === "running" ? "" : "disabled"}>Pause</button>
-    <button class="b" data-confirm="print_resume" ${mine && p.state === "paused" ? "" : "disabled"}>Resume</button>
+    ${p.reason ? `<p class="note">${esc(p.reason)}</p>` : ""}
+    <div class="row"><button class="btn primary" data-act="print_pause" ${mine && p.state === "running" ? "" : "disabled"}>Pause</button>
+      <button class="btn" data-confirm="print_resume" ${mine && p.state === "paused" ? "" : "disabled"}>Resume</button>
+      <button class="btn" data-confirm="print_abort" ${mine && busy ? "" : "disabled"}>Abort</button></div>
+    ${kv([["Heater", v.heater?.on ? "on" : "off"], ["Printer", v.armed ? "armed" : "disarmed"]])}
   </div>
-  <button class="b" data-confirm="print_abort" ${mine && busy ? "" : "disabled"}>Abort print</button>
-  <div class="pn"><div class="row"><b>Printhead</b><span class="st"><span class="dot ${m.enabled ? (m.reachable === false ? "bad" : "ok") : ""}"></span>${m.enabled ? (m.reachable === false ? "Meteor unreachable" : "Meteor ready") : "Meteor off"}</span></div>
-    <div class="row note" style="margin-top:4px"><span>${m.at_spittoon ? "Head over the spittoon" : "Head not over the spittoon"}</span><span>${m.head_temp_c != null && m.head_temp_c !== "" ? "head " + esc(m.head_temp_c) + " °C" : ""}</span></div>
-    <div class="g2" style="margin-top:8px"><div><label class="lbl" for="spitn">Spit drops</label><input id="spitn" inputmode="numeric" value="${esc(store.get("rfam-spit") || "200")}"></div>
-      <div><label class="lbl" for="cleans">Clean seconds</label><input id="cleans" inputmode="decimal" value="${esc(store.get("rfam-clean") || "5")}"></div></div>
-    <div class="g2" style="margin-top:8px"><button class="b" id="spit" ${mine && m.enabled ? "" : "disabled"}>${p.state === "running" ? "Queue spit" : "Spit"}</button>
-      ${clean ? `<button class="b" data-free="clean_cancel">Cancel clean</button>` : `<button class="b" id="clean" ${mine && m.enabled && p.state !== "running" ? "" : "disabled"}>Clean (purge)</button>`}</div>
+  <div class="tool">${head("vpi", "Printhead", m.enabled ? (m.reachable === false ? "bad" : clean ? "attn" : "on") : "off", m.enabled ? (m.reachable === false ? "Meteor unreachable" : clean ? "Cleaning" : "Meteor ready") : "Meteor off", m.head_temp_c != null && m.head_temp_c !== "" ? esc(m.head_temp_c) + " °C" : "")}
+    <p class="note">${m.at_spittoon ? "Head is over the spittoon." : "Head is not over the spittoon."} The phone never moves the printhead; the printer refuses to spit or clean anywhere else.</p>
+    <div class="row"><label class="field">Spit drops<input id="spitn" inputmode="numeric" value="${esc(store.get("rfam-spit") || "200")}"></label>
+      <label class="field">Clean seconds<input id="cleans" inputmode="decimal" value="${esc(store.get("rfam-clean") || "5")}"></label></div>
+    <div class="row"><button class="btn" id="spit" ${mine && m.enabled ? "" : "disabled"}>${p.state === "running" ? "Queue spit" : "Spit"}</button>
+      ${clean ? `<button class="btn" data-free="clean_cancel">Cancel clean</button>` : `<button class="btn" id="clean" ${mine && m.enabled && p.state !== "running" ? "" : "disabled"}>Clean</button>`}</div>
     ${clean ? `<div class="bar"><i style="width:${Math.min(100, 100 * clean.fired / Math.max(1, clean.total))}%"></i></div>` : ""}
-    ${m.pending_spit ? `<div class="note">Spit queued: ${esc(m.pending_spit)} drops at the next spittoon stop</div>` : ""}
-    ${(m.errors || []).map((e) => `<div class="note" style="color:var(--stop)">${esc(e.text)}</div>`).join("")}
-    <div class="note" style="margin-top:6px">The phone never moves the printhead: it spits only where the head already is, and the printer refuses unless it's over the spittoon.</div></div>
-  <div class="g2"><div class="mini"><div class="lbl">Heater</div><div class="num">${v.heater?.on ? "On" : "Off"}</div></div><div class="mini"><div class="lbl">Printer</div><div class="num">${v.armed ? "Armed" : "Disarmed"}</div></div></div>`;
+    ${m.pending_spit ? `<p class="note">Spit queued: ${esc(m.pending_spit)} drops at the next spittoon stop.</p>` : ""}
+    ${(m.errors || []).map((e) => `<div class="fault">${esc(e.text)}</div>`).join("")}
+  </div>`;
 }
 
 // ------------------------------------------------------------------ frame
@@ -239,13 +291,13 @@ function render() {
   if (!st) { $("#app").innerHTML = `<div class="pair"><h1>Connecting…</h1></div>`; return; }
   const c = st.control || {}, lost = Date.now() - lastOk > 4000;
   const stopFor = { rig: ["all", "STOP all"], rf: ["rf", "STOP RF"], printer: ["printer", "STOP printer"] }[screen];
-  const title = { rig: "Rig", rf: "RF run", printer: "Printer" }[screen];
   const keepY = $("main")?.scrollTop || 0;
-  $("#app").innerHTML = `<header><b>${title}</b><span class="mode ${c.mine ? "ctl" : ""}">${c.mine ? "Control · " + dur(c.remaining_s) + " left" : c.holder ? "Monitor · " + esc(c.holder) + " has control" : "Monitor"}</span></header>
+  $("#app").innerHTML = `<header class="top"><div class="top-r"><span class="logo">RFAM rig</span>
+      <span class="pill ${c.mine ? "ctl" : ""}">${c.mine ? "Control · " + dur(c.remaining_s) : c.holder ? "Monitor · " + esc(c.holder) + " has control" : "Monitor"}</span></div>
+    <nav class="tabs" role="tablist">${["rig", "rf", "printer"].map((k) => `<button class="tab" role="tab" data-go="${k}" aria-selected="${screen === k}">${{ rig: "Rig", rf: "RF run", printer: "Printer" }[k]}</button>`).join("")}</nav></header>
     ${lost ? `<div class="banner">Lost connection to the suite. This phone can't stop anything right now: use the physical e-stop or the generator's front panel.</div>` : ""}
     <main>${screen === "rf" ? rfScreen() : screen === "printer" ? printerScreen() : rigScreen()}</main>
-    <button class="stop" data-stop="${stopFor[0]}">${stopFor[1]}</button>
-    <nav>${["rig", "rf", "printer"].map((k) => `<button data-go="${k}" aria-selected="${screen === k}">${{ rig: "Rig", rf: "RF", printer: "Printer" }[k]}</button>`).join("")}</nav>`;
+    <div class="stopbar"><button class="stop" data-stop="${stopFor[0]}">${stopFor[1]}</button></div>`;
   $("main").scrollTop = keepY;
   bindHold();
 }
@@ -255,11 +307,10 @@ function bindHold() {
   let t0 = 0, raf = 0;
   const bar = b.querySelector("i"), HOLD = 1500;
   const end = () => { cancelAnimationFrame(raf); bar.style.transform = "scaleX(0)"; t0 = 0; };
-  const tick = () => { const p = Math.min(1, (performance.now() - t0) / HOLD); bar.style.transform = `scaleX(${p})`; if (p >= 1) { end(); act("rf_on", { confirm: true }, "RF on"); } else raf = requestAnimationFrame(tick); };
-  b.addEventListener("pointerdown", (e) => { e.preventDefault(); t0 = performance.now(); paused = true; raf = requestAnimationFrame(tick); });
-  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, () => { end(); paused = false; });
+  const tick = () => { const p = Math.min(1, (performance.now() - t0) / HOLD); bar.style.transform = `scaleX(${p})`; if (p >= 1) { end(); holding = false; act("rf_on", { confirm: true }, "RF on"); } else raf = requestAnimationFrame(tick); };
+  b.addEventListener("pointerdown", (e) => { e.preventDefault(); t0 = performance.now(); holding = true; raf = requestAnimationFrame(tick); });
+  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, () => { end(); holding = false; });
 }
-let paused = false; // don't redraw under a finger holding RF on
 
 document.addEventListener("click", (e) => {
   const el = e.target.closest("button"); if (!el || el.disabled) return;
@@ -276,9 +327,9 @@ document.addEventListener("click", (e) => {
   if (d.rec === "stop") return ask("Stop the FLIR recording?", "The recording is finished and saved.", "Stop recording", () => act("flir_record_stop", {}, "Recording stopped"));
   if (el.id === "spit") {
     const c = parseInt($("#spitn").value, 10); store.set("rfam-spit", String(c));
-    const busy = ["running", "paused"].includes(st.vpi.print?.state);
-    const go = () => act("spit", { count: c, confirm: busy }, busy && st.vpi.print.state === "running" ? "Spit queued" : "Spit sent");
-    return busy ? ask("Spit during the print?", st.vpi.print.state === "running" ? "It fires the next time the head stops over the spittoon." : "The head must be over the spittoon.", "Spit", go) : go();
+    const state = st.vpi.print?.state, busy = state === "running" || state === "paused";
+    const go = () => act("spit", { count: c, confirm: busy }, state === "running" ? "Spit queued" : "Spit sent");
+    return busy ? ask("Spit during the print?", state === "running" ? "It fires the next time the head stops over the spittoon." : "The head must be over the spittoon.", "Spit", go) : go();
   }
   if (el.id === "clean") {
     const s = parseFloat($("#cleans").value); store.set("rfam-clean", String(s));
@@ -311,7 +362,7 @@ async function poll() {
     prev = v; st = v; lastOk = Date.now();
     keepAwake(!!v.deadman?.mine);
   } catch {}
-  if (!paused && !sheet && !document.activeElement?.matches?.("input")) render();
+  if (!holding && !sheet && !document.activeElement?.matches?.("input")) render();
 }
 async function keepAwake(on) {
   try {
