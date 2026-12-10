@@ -119,24 +119,42 @@ fn client() -> reqwest::blocking::Client {
         .expect("http client")
 }
 
-/// Ok(Some(id)): a window showing this tool is open. Ok(None): the browser is running without
-/// one. Err: the suite's browser isn't running.
-fn find_window(url: &str) -> Result<Option<String>, ()> {
+/// Does a window at `target` show the page asked for at `url`? Any page of the tool counts
+/// when `strict` is off. With it on, a tool's start page and its other pages (a separate tile,
+/// such as the slicer's rip.html) are told apart, so each tile brings up its own window.
+pub fn same_page(url: &str, target: &str, strict: bool) -> bool {
+    let scope = url_scope(url);
+    if !(target.starts_with(&scope) || format!("{target}/") == scope) {
+        return false;
+    }
+    if !strict {
+        return true;
+    }
+    let page = |u: &str| -> String {
+        let u = u.split(['#', '?']).next().unwrap_or(u);
+        let rest = u.get(scope.len()..).unwrap_or("");
+        if rest.is_empty() || rest == "index.html" { String::new() } else { rest.to_string() }
+    };
+    page(url) == page(target)
+}
+
+/// Ok(Some(id)): a window showing this tool (strict: this page) is open. Ok(None): the browser
+/// is running without one. Err: the suite's browser isn't running.
+fn find_window(url: &str, strict: bool) -> Result<Option<String>, ()> {
     let list: Vec<Target> = client()
         .get(format!("http://127.0.0.1:{DEBUG_PORT}/json/list"))
         .send()
         .and_then(|r| r.json())
         .map_err(|_| ())?;
-    let scope = url_scope(url);
     Ok(list
         .into_iter()
-        .find(|t| (t.kind == "page" || t.kind == "app") && (t.url.starts_with(&scope) || format!("{}/", t.url) == scope))
+        .find(|t| (t.kind == "page" || t.kind == "app") && same_page(url, &t.url, strict))
         .map(|t| t.id))
 }
 
 /// Is a window showing this address open in the suite's browser profile?
 pub fn window_open(url: &str) -> bool {
-    matches!(find_window(url), Ok(Some(_)))
+    matches!(find_window(url, false), Ok(Some(_)))
 }
 
 fn activate(id: &str) -> bool {
@@ -158,7 +176,7 @@ fn close(id: &str) -> bool {
 /// Bring the tool's window to the front if it is open, otherwise open it as a standalone app
 /// window. Answers true when an existing window was reused. Blocking: call off the UI thread.
 pub fn open_app_window(browser: &Path, url: &str) -> std::io::Result<bool> {
-    if let Ok(Some(id)) = find_window(url) {
+    if let Ok(Some(id)) = find_window(url, true) {
         if activate(&id) {
             return Ok(true);
         }
@@ -169,7 +187,7 @@ pub fn open_app_window(browser: &Path, url: &str) -> std::io::Result<bool> {
 /// Open this exact address (a hand-off: the tool's page with ?open=...): an open window of the
 /// tool is closed first, so the tool shows the handed-off file in one window, not two.
 pub fn open_app_window_at(browser: &Path, url: &str) -> std::io::Result<bool> {
-    if let Ok(Some(id)) = find_window(url) {
+    if let Ok(Some(id)) = find_window(url, true) {
         if close(&id) {
             std::thread::sleep(std::time::Duration::from_millis(300));
         }
@@ -206,6 +224,20 @@ fn spawn_app_window(browser: &Path, url: &str) -> std::io::Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tools_pages_are_told_apart_only_when_strict() {
+        let slicer = "http://127.0.0.1:8765/";
+        let rip = "http://127.0.0.1:8765/rip.html";
+        assert!(same_page(slicer, "http://127.0.0.1:8765/", true));
+        assert!(same_page(slicer, "http://127.0.0.1:8765/index.html#x", true));
+        assert!(same_page(slicer, "http://127.0.0.1:8765/?open=%2Fa.stl", true));
+        assert!(!same_page(slicer, rip, true));
+        assert!(!same_page(rip, "http://127.0.0.1:8765/", true));
+        assert!(same_page(rip, "http://127.0.0.1:8765/rip.html?open=x", true));
+        assert!(same_page(slicer, rip, false));
+        assert!(!same_page(slicer, "http://127.0.0.1:8020/", false));
+    }
 
     #[test]
     fn modes() {
@@ -252,7 +284,7 @@ mod live {
         };
         assert!(!open_app_window(&chrome, &url).unwrap(), "first launch opens a window");
         for _ in 0..50 {
-            if find_window(&url).ok().flatten().is_some() { break; }
+            if find_window(&url, false).ok().flatten().is_some() { break; }
             std::thread::sleep(std::time::Duration::from_millis(200));
         }
         assert_eq!(pages(), 1);

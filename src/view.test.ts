@@ -51,3 +51,13 @@ test("hidden tools are left out of the steps", () => {
   const g = groupBySteps(["print"], [base, { ...base, id: "x", hidden: true }]);
   assert.equal(g.get("print")!.length, 1);
 });
+
+test("a page of another tool only opens, and never offers Stop or Update", () => {
+  const rip = { ...base, id: "rip", kind: "page" as const, url: "/rip.html" };
+  assert.deepEqual(buttonsFor(rip, upd).map((b) => b.action), ["open"]);
+  assert.equal(stateLabel(rip), "Ready");
+  assert.deepEqual(buttonsFor({ ...rip, state: "running" as const }, upd).map((b) => b.action), ["open"]);
+  const missing = { ...rip, state: "not_installed" as const, current: null };
+  assert.equal(buttonsFor(missing)[0]!.disabled, true);
+  assert.equal(stateLabel(missing), "Comes with RFAM Slicer");
+});

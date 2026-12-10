@@ -105,8 +105,11 @@ struct Overview {
 }
 
 fn view(app: &App, t: &Tool, s: &Settings) -> ToolView {
-    let st = install::ToolState::load(&t.id);
-    let ts = s.tool(&t.id);
+    // A page tile shows its parent's install and run state (same install, same process).
+    let parent = (t.kind == Kind::Page).then(|| t.page_of.as_deref().and_then(|p| app.tool(p).ok())).flatten();
+    let host = parent.as_ref().unwrap_or(t);
+    let st = install::ToolState::load(&host.id);
+    let ts = s.tool(&host.id);
     let source = match (&t.source.github, &t.source.dropbox) {
         (_, Some(d)) => format!("Dropbox release folder / {d}"),
         (Some(g), _) => format!("github.com/{g}"),
@@ -120,19 +123,19 @@ fn view(app: &App, t: &Tool, s: &Settings) -> ToolView {
         summary: t.summary.clone(),
         note: t.note.clone(),
         url: t.url.clone(),
-        supported: t.supported_here(),
+        supported: host.supported_here(),
         pinned: t.pinned,
         source,
-        port: t.run.as_ref().map(|r| r.port),
-        state: app.sup.state(t, s),
-        crash: app.sup.crash_reason(&t.id),
+        port: host.run.as_ref().map(|r| r.port),
+        state: app.sup.state(host, s),
+        crash: app.sup.crash_reason(&host.id),
         current: if ts.dev_path.as_deref().map(|d| !d.trim().is_empty()).unwrap_or(false) {
             Some("dev checkout".into())
         } else {
             st.current
         },
         previous: st.previous,
-        data_dir: s.data_dir(&t.id).to_string_lossy().into_owned(),
+        data_dir: s.data_dir(&host.id).to_string_lossy().into_owned(),
         dev_path: ts.dev_path.clone(),
         hidden: ts.hidden,
         settings: t
@@ -144,7 +147,7 @@ fn view(app: &App, t: &Tool, s: &Settings) -> ToolView {
             })
             .collect(),
         has_prereqs: !t.prereqs.is_empty(),
-        working: app.busy_ops.lock().contains(&t.id),
+        working: app.busy_ops.lock().contains(&host.id),
     }
 }
 
@@ -358,6 +361,30 @@ async fn stop_tool(state: tauri::State<'_, AppState>, id: String, force: bool) -
 #[tauri::command]
 async fn open_tool(handle: tauri::AppHandle, state: tauri::State<'_, AppState>, id: String) -> Result<String, String> {
     let t = state.tool(&id)?;
+    if t.kind == Kind::Page {
+        // Start the tool that serves the page if needed, then open the page in its own window.
+        let parent_id = t.page_of.clone().ok_or("page has no parent tool")?;
+        let app = state.inner().clone();
+        let p = parent_id.clone();
+        let parent = tauri::async_runtime::spawn_blocking(move || -> Result<Tool, String> {
+            let s = app.settings.lock().clone();
+            let pt = app.tool(&p)?;
+            if !matches!(app.sup.state(&pt, &s), RunState::Running | RunState::External) {
+                if install::active_root(&pt.id, &s).is_none() {
+                    return Err(format!("Install {} first: this page comes with it.", pt.name));
+                }
+                app.sup.clear_crash(&pt.id);
+                app.sup.start(&pt, &s).map_err(err)?;
+                app.sup.wait_ready(&pt).map_err(err)?;
+            }
+            Ok(pt)
+        })
+        .await
+        .map_err(err)??;
+        let run = parent.run.clone().ok_or("the parent tool has no server")?;
+        let url = format!("{}{}", busy::base_url(run.port), t.url.clone().unwrap_or_default());
+        return show_tool(&handle, &state, &t, url, false).await;
+    }
     let url = match &t.run {
         Some(run) => format!("{}{}", busy::base_url(run.port), run.ui),
         None => t.url.clone().ok_or("nothing to open")?,

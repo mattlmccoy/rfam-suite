@@ -42,7 +42,7 @@
       "name": "HEATR",
       "step": "simulate",
       "kind": "operator",
-      "summary": "2D and 3D electrothermal simulation, FGM dopant maps and solves.",
+      "summary": "Simulation studies: 2D and 3D electrothermal models and FGM design exploration. To make a print job, use RFAM Slicer.",
       "pinned": true,
       "source": {
         "github": "mattlmccoy/heatr",
@@ -89,7 +89,7 @@
       "name": "RFAM Slicer",
       "step": "grade",
       "kind": "operator",
-      "summary": "STL to graded, armored print job: orient, Ink Armor, FGM solve, slice and stage for MetPrint.",
+      "summary": "The one place to turn an STL into a print job: orient, grade the dopant, Ink Armor, slice, and send to the Hot Folder.",
       "note": "Private repo: the suite's GitHub token needs rfam-slicer. The release bundles the pinned HEATR and stager files; the 3-D solve route is Mac-only for now.",
       "source": {
         "github": "mattlmccoy/rfam-slicer",
@@ -144,6 +144,16 @@
           "help": "Where Export puts print jobs for MetPrint on this computer."
         }
       ]
+    },
+    {
+      "id": "rip",
+      "name": "RIP (PDF to printer)",
+      "step": "grade",
+      "kind": "page",
+      "page_of": "rfam-slicer",
+      "url": "/rip.html",
+      "summary": "Turn a PDF or image made elsewhere into printer layers (8 grey levels) and send it to the Hot Folder. For an STL part, use RFAM Slicer.",
+      "note": "Comes with RFAM Slicer: same install, version and Hot Folder setting."
     },
     {
       "id": "ids",
