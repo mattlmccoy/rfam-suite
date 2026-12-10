@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.15
+
+- Builds tab: the hand-off button now passes the file itself. "Send to Slicer" opens RFAM Slicer with the linked STL, job file, PDF or image already loaded (a PDF or image opens on the RIP page), and "Send to printer" opens the Printer console with the linked job selected. This needs RFAM Slicer 0.1.2 and Printer 0.38.2; with older versions, and for the other tools, the path is still copied to paste in.
+
 ## 0.1.14
 
 - Builds tab: one entry per part, followed from Simulate through Grade and slice, Print, RF sinter and Measure. Each step shows one line; click it to see the linked runs, jobs and recordings. Link files or folders, mark a step done or failed, and use the one hand-off button on the step that's next (it opens the next tool and copies the last linked path). "Export record" writes the build as JSON plus a readable summary for the lab notebook.
