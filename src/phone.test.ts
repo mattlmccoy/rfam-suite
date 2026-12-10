@@ -43,3 +43,18 @@ test("the phone app's tool icons match the suite's", async () => {
     assert.ok(html.includes(JSON.stringify(ICONS[id].color)), `phone colour for ${id} differs`);
   }
 });
+
+test("Windows Firewall block rules get a fix button", () => {
+  const fw = { applies: true, blocking: ["rfam-suite.exe", "rfam-suite.exe"], error: null };
+  assert.match(renderPhone(base, set, 30, fw), /Allow the suite through Windows Firewall/);
+  assert.match(renderPhone(base, set, 30, fw, true), /Waiting for administrator approval/);
+  assert.doesNotMatch(renderPhone(base, set, 30, { ...fw, blocking: [] }), /Windows Firewall blocks/);
+  assert.doesNotMatch(renderPhone(base, set, 30, null), /Windows Firewall blocks/);
+});
+
+test("a refused phone address offers to accept any network", () => {
+  const h = renderPhone({ ...base, refused: "128.61.3.4" }, set, 30);
+  assert.match(h, /Refused a phone at <span class="mono">128\.61\.3\.4/);
+  assert.match(h, /data-ph="any-on"/);
+  assert.doesNotMatch(renderPhone({ ...base, refused: "128.61.3.4" }, { ...set, any_network: true }, 30), /Refused a phone/);
+});

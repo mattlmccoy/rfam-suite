@@ -7,6 +7,7 @@ mod companion;
 mod diag;
 mod doctor;
 mod external;
+mod firewall;
 mod install;
 mod labkey;
 mod model;
@@ -882,6 +883,20 @@ fn companion_forget(state: tauri::State<'_, AppState>, device: String) {
     state.companion.forget(&device)
 }
 
+/// Windows Firewall rules that would stop phones reaching the suite (nothing to check elsewhere).
+#[tauri::command]
+async fn companion_firewall() -> Result<firewall::Firewall, String> {
+    tauri::async_runtime::spawn_blocking(firewall::check).await.map_err(err)
+}
+
+/// Disable those block rules and allow the suite in (Windows asks for administrator approval).
+#[tauri::command]
+async fn companion_firewall_fix() -> Result<firewall::Firewall, String> {
+    let fw = tauri::async_runtime::spawn_blocking(firewall::fix).await.map_err(err)??;
+    runner::append_log("companion", &format!("windows firewall fix run; still blocking: {:?}", fw.blocking));
+    Ok(fw)
+}
+
 /// Grace period after a tool's window closes before the tool is stopped.
 const CLOSE_GRACE: std::time::Duration = std::time::Duration::from_secs(15);
 
@@ -1058,7 +1073,9 @@ pub fn run() {
             companion_cancel_pair,
             companion_grant,
             companion_end_grant,
-            companion_forget
+            companion_forget,
+            companion_firewall,
+            companion_firewall_fix
         ])
         .build(tauri::generate_context!())
         .expect("error while building RFAM Suite")
