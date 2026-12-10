@@ -587,7 +587,7 @@ async function updateAll() {
 
 document.addEventListener("click", async (ev) => {
   const target = ev.target as HTMLElement;
-  const el = target.closest<HTMLElement>("[data-act],[data-act2],[data-tab],[data-pick],[data-installv],[data-update-all],[data-suite-update],[data-finish-install]");
+  const el = target.closest<HTMLElement>("[data-act],[data-act2],[data-tab],[data-pick],[data-installv],[data-update-all],[data-suite-update],[data-finish-install],[data-health]");
   if (!el) {
     const app = target.closest<HTMLElement>("[data-sel]");
     if (app && app.dataset.sel !== selected) {
