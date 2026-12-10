@@ -2,7 +2,8 @@
 
 ## 0.1.19
 
-- Phone app: no more tabs. The Rig page is home; tap the RF generator, FLIR or Printer tile to open its screen, and "‹ Rig" goes back. Tools that only report status (HEATR, the slicer) are listed under "Also running".
+- Phone app: no more tabs. The Rig page is home; tap the RF generator, FLIR or Printer tile to open its screen, and "‹ Rig" goes back. Tools that only report status (HEATR, the slicer) are listed under "Other running tools".
+- Phone app and Phone tab wording is now technical and exact (ROI max, ETA, spit count, clean duration, dead-man heartbeat, axis motion).
 
 ## 0.1.18
 
