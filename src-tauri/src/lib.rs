@@ -1,7 +1,9 @@
 //! RFAM Suite: one desktop launcher that installs, runs and updates the RFAM lab tools.
 
 mod appwin;
+mod builds;
 mod busy;
+mod diag;
 mod doctor;
 mod external;
 mod install;
@@ -572,6 +574,46 @@ struct PrereqResult {
     help_url: Option<String>,
 }
 
+#[derive(Serialize, Clone)]
+struct RigRow {
+    id: String,
+    name: String,
+    busy: Vec<String>,
+}
+
+#[tauri::command]
+fn list_builds() -> Vec<builds::Build> {
+    builds::list_in(&builds::dir())
+}
+
+#[tauri::command]
+fn create_build(part: String, note: Option<String>) -> Result<builds::Build, String> {
+    builds::create_in(&builds::dir(), &part, note).map_err(err)
+}
+
+#[tauri::command]
+fn link_build_item(id: String, step: String, label: String, path: String) -> Result<builds::Build, String> {
+    builds::link_in(&builds::dir(), &id, &step, &label, &path).map_err(err)
+}
+
+#[tauri::command]
+fn set_build_step(id: String, step: String, state: String, title: String) -> Result<builds::Build, String> {
+    builds::set_step_in(&builds::dir(), &id, &step, &state, &title).map_err(err)
+}
+
+#[tauri::command]
+fn export_build(id: String, dest: String) -> Result<String, String> {
+    builds::export_in(&builds::dir(), &id, Path::new(&dest)).map(|p| p.display().to_string()).map_err(err)
+}
+
+#[tauri::command]
+async fn save_diagnostics(state: tauri::State<'_, AppState>, dest: String) -> Result<String, String> {
+    let checks = check_computer(state).await.unwrap_or_default();
+    tauri::async_runtime::spawn_blocking(move || diag::save(Path::new(&dest), &checks).map(|p| p.display().to_string()).map_err(err))
+        .await
+        .map_err(err)?
+}
+
 #[tauri::command]
 async fn check_computer(state: tauri::State<'_, AppState>) -> Result<Vec<doctor::Check>, String> {
     let app = state.inner().clone();
@@ -683,12 +725,53 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(app.clone())
         .setup(move |a| {
             // Private tools: pick up (or refresh) the lab key from the shared Dropbox.
             {
                 let app = app.clone();
                 std::thread::spawn(move || refresh_lab_key(&app));
+            }
+            // Rig status: what each running tool is busy with, for the strip under the app row,
+            // and a desktop notification when a print, recording, sinter or job finishes.
+            {
+                let handle = a.handle().clone();
+                let app = app.clone();
+                std::thread::spawn(move || {
+                    let mut prev: HashMap<String, Vec<String>> = HashMap::new();
+                    loop {
+                        std::thread::sleep(std::time::Duration::from_secs(8));
+                        let s = app.settings.lock().clone();
+                        let mut rows = Vec::new();
+                        for t in app.effective_tools().values() {
+                            if t.busy.is_empty() {
+                                continue;
+                            }
+                            let st = app.sup.state(t, &s);
+                            if !matches!(st, RunState::Running | RunState::External) {
+                                prev.remove(&t.id);
+                                continue;
+                            }
+                            let busy: Vec<String> =
+                                busy::busy_reasons(t).into_iter().filter(|r| !r.starts_with("could not check")).collect();
+                            let before = prev.insert(t.id.clone(), busy.clone()).unwrap_or_default();
+                            if !before.is_empty() && busy.is_empty() {
+                                use tauri_plugin_notification::NotificationExt;
+                                let _ = handle
+                                    .notification()
+                                    .builder()
+                                    .title(format!("{} is done", t.name))
+                                    .body(format!("Finished: {}.", before.join(", ")))
+                                    .show();
+                                runner::append_log(&t.id, &format!("finished: {}", before.join(", ")));
+                            }
+                            rows.push(RigRow { id: t.id.clone(), name: t.name.clone(), busy });
+                        }
+                        rows.sort_by(|a, b| a.name.cmp(&b.name));
+                        let _ = handle.emit("rig-status", rows);
+                    }
+                });
             }
             // Watch the tools: restart a tool that exits on its own, tell the UI what changed.
             let handle = a.handle().clone();
@@ -731,6 +814,12 @@ pub fn run() {
             tool_settings,
             check_prereqs,
             check_computer,
+            save_diagnostics,
+            list_builds,
+            create_build,
+            link_build_item,
+            set_build_step,
+            export_build,
             use_lab_key,
             make_lab_key
         ])

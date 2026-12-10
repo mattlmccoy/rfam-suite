@@ -230,3 +230,8 @@ fieldset.field { border: 0; padding: 0; margin: 0; }
 .bi-label { color: var(--fg-2); }
 .bi-val { overflow-wrap: anywhere; }
 .bi-val.mono { font-size: 12px; }
+.newb { display: grid; gap: 6px; margin: 0 0 12px; width: 100%; max-width: 420px; }
+.newb input { height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--hair-2); background: var(--inset); font-size: 13px; }
+.newb .btn { justify-self: start; }
+.running { padding: 10px 16px; border-radius: 10px; background: var(--card); border: 1px solid var(--hair); font-size: 13px; }
+.rig { display: inline-flex; align-items: center; gap: 8px; }

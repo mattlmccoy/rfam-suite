@@ -36,7 +36,13 @@ function miniDots(b: Build): string {
   return `<span class="mini">${CHAIN.map((c) => `<span class="dot ${DOT[stepOf(b, c.step).state]}"></span>`).join("")}</span>`;
 }
 
-export function renderBuilds(builds: Build[], sel: string | null, open: BuildStepId | null): string {
+function newForm(): string {
+  return `<div class="newb"><input id="nb-part" placeholder="Part, e.g. Cube 25.4 mm, graded" spellcheck="false">
+    <input id="nb-note" placeholder="Note (optional): DOE row, ink set" spellcheck="false">
+    <button class="btn primary" data-bact="create">Create build</button></div>`;
+}
+
+export function renderBuilds(builds: Build[], sel: string | null, open: BuildStepId | null, creating = false): string {
   const b = builds.find((x) => x.id === sel) ?? builds[0];
   const list = builds
     .map(
@@ -48,7 +54,7 @@ export function renderBuilds(builds: Build[], sel: string | null, open: BuildSte
     )
     .join("");
   if (!b) {
-    return `<div class="builds empty"><h1>Builds</h1><p class="muted">A build follows one part from simulation to the CT scan. Start one from HEATR or the RFAM Slicer, or here.</p><button class="btn primary" data-bact="new">New build</button></div>`;
+    return `<div class="builds empty"><h1>Builds</h1><p class="muted">A build follows one part from simulation to the CT scan: each step links the run, job or recording it made, so months later you can see which code and settings made the part.</p>${newForm()}</div>`;
   }
   const from = handoffFrom(b);
   const chain = CHAIN.map((c, i) => {
@@ -67,7 +73,8 @@ export function renderBuilds(builds: Build[], sel: string | null, open: BuildSte
   const detail = open ? stepDetail(b, stepOf(b, open)) : "";
   return `<div class="builds">
     <aside class="blist">
-      <div class="blist-h"><h1>Builds</h1><button class="btn" data-bact="new">New</button></div>
+      <div class="blist-h"><h1>Builds</h1><button class="btn" data-bact="new">${creating ? "Cancel" : "New"}</button></div>
+      ${creating ? newForm() : ""}
       ${list}
     </aside>
     <section class="bmain">
@@ -94,7 +101,12 @@ function stepDetail(b: Build, s: BuildStep): string {
     : `<p class="muted">Nothing linked yet. ${c.step === "simulate" ? "Send a HEATR run here, or link a run folder." : "It fills in when the previous step hands off, or link a file by hand."}</p>`;
   return `<div class="bdetail">
     <div class="bd-h"><span class="dot ${DOT[s.state]}"></span><b>${esc(c.name)}</b><span class="muted">${esc(WORD[s.state])}${s.when ? ` · ${esc(s.when)}` : ""}</span>
-      <span class="bd-act"><button class="btn quiet" data-bact="link" data-bstep="${s.step}">Link a file…</button><button class="btn" data-bact="open-tool" data-id="${esc(s.tool)}">Open in tool</button></span></div>
+      <span class="bd-act">
+        <button class="btn quiet" data-bact="link-file" data-bstep="${s.step}">Link file…</button>
+        <button class="btn quiet" data-bact="link-folder" data-bstep="${s.step}">Link folder…</button>
+        ${s.state === "running" || s.state === "failed" ? `<button class="btn quiet" data-bact="mark" data-state="done" data-bstep="${s.step}">Mark done</button>` : ""}
+        ${s.state === "running" ? `<button class="btn quiet" data-bact="mark" data-state="failed" data-bstep="${s.step}">Mark failed</button>` : ""}
+        <button class="btn" data-bact="open-tool" data-id="${esc(s.tool)}">Open in tool</button></span></div>
     ${rows}
   </div>`;
 }

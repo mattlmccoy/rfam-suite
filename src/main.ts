@@ -24,6 +24,7 @@ let tab: "tools" | "builds" | "health" | "settings" = "tools";
 let builds: Build[] = [];
 let selBuild: string | null = null;
 let openStep: BuildStepId | null = null;
+let newBuildOpen = false;
 let health: Check[] | null = null; // last "Check computer" result
 let healthAt = "";
 let healthRunning = false;
@@ -93,9 +94,18 @@ function renderUpdates() {
   el.hidden = parts.length === 0;
 }
 
+let rig: { id: string; name: string; busy: string[] }[] = [];
+
+/** The rig strip: each running instrument and what it is doing, only while something runs. */
 function renderRunning() {
-  // Running state is shown on each tile; the strip is only kept for tools hidden here.
-  $("#running").hidden = true;
+  const el = $("#running");
+  el.hidden = tab !== "tools" || rig.length === 0;
+  el.innerHTML = rig
+    .map(
+      (r) => `<span class="rig"><span class="dot ${r.busy.length ? "attn" : "on"}"></span><b>${esc(SHORT[r.id] ?? r.name)}</b>
+        <span class="muted">${esc(r.busy.length ? r.busy.join(", ") : "idle")}</span></span>`,
+    )
+    .join("");
 }
 
 /** One app tile in the process row: icon, name, state, one main action. */
@@ -224,8 +234,84 @@ async function loadBuilds() {
   drawBuilds();
 }
 
+/** The tool each step opens, and the step that follows it. */
+const STEP_TOOL: Record<BuildStepId, string> = { simulate: "heatr", slice: "rfam-slicer", print: "vpi", sinter: "tc", measure: "voxelbench" };
+const NEXT: Partial<Record<BuildStepId, BuildStepId>> = { simulate: "slice", slice: "print", print: "sinter", sinter: "measure" };
+
+async function buildAction(el: HTMLElement) {
+  const b = builds.find((x) => x.id === selBuild) ?? builds[0];
+  const step = el.dataset.bstep as BuildStepId | undefined;
+  const save = (nb: Build) => {
+    builds = builds.map((x) => (x.id === nb.id ? nb : x));
+    drawBuilds();
+  };
+  try {
+    switch (el.dataset.bact) {
+      case "new": {
+        newBuildOpen = !newBuildOpen;
+        drawBuilds();
+        document.querySelector<HTMLInputElement>("#nb-part")?.focus();
+        return;
+      }
+      case "create": {
+        const part = document.querySelector<HTMLInputElement>("#nb-part")!.value;
+        const note = document.querySelector<HTMLInputElement>("#nb-note")!.value;
+        const nb = await api.createBuild(part, note);
+        builds = [nb, ...builds];
+        selBuild = nb.id;
+        openStep = "simulate";
+        newBuildOpen = false;
+        drawBuilds();
+        return;
+      }
+      case "link-file":
+      case "link-folder": {
+        const p = await pickPath({ directory: el.dataset.bact === "link-folder", title: `Link to ${b.id}: pick the run, job or recording` });
+        if (typeof p !== "string" || !step) return;
+        save(await api.linkBuildItem(b.id, step, "", p));
+        return;
+      }
+      case "mark": {
+        if (!step) return;
+        save(await api.setBuildStep(b.id, step, el.dataset.state!, el.dataset.state === "done" ? "Done" : ""));
+        return;
+      }
+      case "reveal":
+        await revealItemInDir(el.dataset.path!);
+        return;
+      case "open-tool":
+        await act("open", el.dataset.id!);
+        return;
+      case "handoff": {
+        // Until each tool takes a hand-off itself: open the next tool, mark the next step running,
+        // and copy the last linked path so it can be pasted into the tool's Open box.
+        if (!step || !NEXT[step]) return;
+        const next = NEXT[step]!;
+        const from = b.steps.find((s) => s.step === step);
+        const last = [...(from?.items ?? [])].reverse().find((i) => i.kind !== "value");
+        if (last) await navigator.clipboard.writeText(last.value).catch(() => {});
+        save(await api.setBuildStep(b.id, next, "running", `From ${b.id}`));
+        openStep = next;
+        drawBuilds();
+        const tool = ov?.tools.find((t) => t.id === STEP_TOOL[next]);
+        if (tool) await act(tool.kind === "link" ? "open-link" : tool.state === "running" ? "open" : "start", tool.id);
+        toast(last ? `Opened ${tool?.name ?? next}. The ${from ? "previous step's" : ""} path is copied: paste it into the tool's Open box.` : `Opened ${tool?.name ?? next}.`, 9000);
+        return;
+      }
+      case "export": {
+        const d = await pickPath({ directory: true, title: `Choose where to save the ${b.id} record` });
+        if (typeof d !== "string") return;
+        toast(`Saved ${await api.exportBuild(b.id, d)} and a .md summary next to it.`, 9000);
+        return;
+      }
+    }
+  } catch (e) {
+    toast(String(e), 12000);
+  }
+}
+
 function drawBuilds() {
-  $("#builds-tab").innerHTML = renderBuilds(builds, selBuild, openStep);
+  $("#builds-tab").innerHTML = renderBuilds(builds, selBuild, openStep, newBuildOpen);
 }
 
 // ------------------------------------------------------------------------- check computer
@@ -289,6 +375,7 @@ function renderHealth() {
       <div><h1>Check this computer</h1><p class="muted">${summary}</p></div>
       <div class="row">
         ${health ? `<button class="btn quiet" data-health="copy">Copy report</button>` : ""}
+        <button class="btn quiet" data-health="diag" title="Logs, versions, settings and this check in one zip, with tokens removed">Save diagnostics…</button>
         <button class="btn primary" data-health="run" ${healthRunning ? "disabled" : ""}>${healthRunning ? "Checking…" : health ? "Check again" : "Check"}</button>
       </div>
     </div>
@@ -632,8 +719,18 @@ document.addEventListener("click", async (ev) => {
     openStep = openStep === s ? null : s;
     drawBuilds();
   } else if (el.dataset.bact) {
-    toast("Coming in the next release: this view is a preview with sample builds.");
+    await buildAction(el);
   } else if (el.dataset.health === "run") await runHealth();
+  else if (el.dataset.health === "diag") {
+    const d = await pickPath({ directory: true, title: "Choose where to save the diagnostics zip" });
+    if (typeof d === "string") {
+      toast("Collecting logs and running the check…", 30000);
+      await api.saveDiagnostics(d).then(
+        (f) => toast(`Saved ${f}. Send that file; it has no tokens in it.`, 12000),
+        (e) => toast(`Couldn't save diagnostics: ${e}`, 12000),
+      );
+    }
+  }
   else if (el.dataset.health === "copy") {
     await navigator.clipboard.writeText(healthReport()).then(
       () => toast("Copied. Paste it into a message; it holds no tokens."),
@@ -687,6 +784,10 @@ listen<[string, string]>("tool-progress", (e) => {
   render();
 });
 listen("tools-changed", () => refresh());
+listen<typeof rig>("rig-status", (e) => {
+  rig = e.payload;
+  renderRunning();
+});
 
 getVersion().then((v) => ($("#suite-version").textContent = v));
 api.needsInstallFix().then((p) => {

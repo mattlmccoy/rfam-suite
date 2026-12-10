@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.14
+
+- Builds tab: one entry per part, followed from Simulate through Grade and slice, Print, RF sinter and Measure. Each step shows one line; click it to see the linked runs, jobs and recordings. Link files or folders, mark a step done or failed, and use the one hand-off button on the step that's next (it opens the next tool and copies the last linked path). "Export record" writes the build as JSON plus a readable summary for the lab notebook.
+- Check computer: "Save diagnostics…" writes one zip with logs, versions, settings and the check, with every GitHub token removed.
+- Rig strip: while instruments run, a line above the apps shows what each is doing (printing, RF on, recording).
+- Desktop notification when a print, recording, RF run or slicer job finishes.
+
 ## 0.1.13
 
 - Check computer: the "Check again" and "Copy report" buttons now respond.
