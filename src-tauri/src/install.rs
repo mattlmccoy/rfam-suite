@@ -93,12 +93,11 @@ fn uv_target() -> Option<(&'static str, &'static str)> {
     }
 }
 
-/// Path to `uv`: the suite's own copy, an installed one, or a fresh download from Astral's
-/// GitHub releases (free, about 20 MB, once per computer).
-pub fn ensure_uv(log: Log) -> Result<PathBuf> {
+/// The uv this computer already has (the suite's own copy first), without downloading one.
+pub fn find_uv() -> Option<PathBuf> {
     let own = paths::bin_dir().join(uv_name());
     if own.is_file() {
-        return Ok(own);
+        return Some(own);
     }
     let home = dirs::home_dir().unwrap_or_default();
     let mut candidates = vec![
@@ -110,9 +109,16 @@ pub fn ensure_uv(log: Log) -> Result<PathBuf> {
     if let Some(path) = std::env::var_os("PATH") {
         candidates.extend(std::env::split_paths(&path).map(|p| p.join(uv_name())));
     }
-    if let Some(found) = candidates.into_iter().find(|p| p.is_file()) {
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+/// Path to `uv`: the suite's own copy, an installed one, or a fresh download from Astral's
+/// GitHub releases (free, about 20 MB, once per computer).
+pub fn ensure_uv(log: Log) -> Result<PathBuf> {
+    if let Some(found) = find_uv() {
         return Ok(found);
     }
+    let own = paths::bin_dir().join(uv_name());
     let (target, ext) = uv_target().ok_or_else(|| anyhow!("no uv build for this computer"))?;
     let url = format!(
         "https://github.com/astral-sh/uv/releases/latest/download/uv-{target}.{ext}"

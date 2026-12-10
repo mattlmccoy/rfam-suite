@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.12
+
+- New "Check computer" tab: one pass over disk space, uv, Chrome/Edge, the lab key, GitHub access to every tool's releases, the token's expiry (warns 30 days ahead), each installed tool's Python environments, folder settings such as the Hot Folder, and whether another program holds a tool's port. Problems, things to look at and unknowns are never shown as OK. "Copy report" copies a plain-text summary with no tokens in it.
+
 ## 0.1.11
 
 - Lab key: the folder and file pickers say what they are for, Settings explains that "Save a lab key for the lab…" writes the file into the folder you choose, and a key file that is not plain JSON (TextEdit rich text) gets a message saying so.

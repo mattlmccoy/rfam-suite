@@ -1,6 +1,6 @@
 [package]
 name = "rfam-suite"
-version = "0.1.11"
+version = "0.1.12"
 description = "RFAM Suite: installs, runs and updates the RFAM lab tools"
 authors = ["Matthew McCoy"]
 edition = "2021"
@@ -30,6 +30,7 @@ flate2 = "1"
 tar = "0.4"
 sha2 = "0.10"
 hex = "0.4"
+fs2 = "0.4"
 dirs = "5"
 parking_lot = "0.12"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }

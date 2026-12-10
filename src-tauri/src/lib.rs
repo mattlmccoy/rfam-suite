@@ -2,6 +2,7 @@
 
 mod appwin;
 mod busy;
+mod doctor;
 mod external;
 mod install;
 mod labkey;
@@ -572,6 +573,24 @@ struct PrereqResult {
 }
 
 #[tauri::command]
+async fn check_computer(state: tauri::State<'_, AppState>) -> Result<Vec<doctor::Check>, String> {
+    let app = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let s = app.settings.lock().clone();
+        let tools: Vec<Tool> = app.catalog.tools.iter().map(|t| install::effective_tool(t, &s)).collect();
+        let mut out = doctor::general(&tools, &s);
+        for t in tools.iter().filter(|t| t.kind == Kind::Operator) {
+            let running = matches!(app.sup.state(t, &s), RunState::Running | RunState::Starting);
+            let listeners = t.run.as_ref().map(|r| external::listeners(r.port)).unwrap_or_default();
+            out.extend(doctor::tool_checks(t, &s, running, &listeners));
+        }
+        Ok(out)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
 async fn check_prereqs(state: tauri::State<'_, AppState>, id: String) -> Result<Vec<PrereqResult>, String> {
     let app = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -711,6 +730,7 @@ pub fn run() {
             save_tool_settings,
             tool_settings,
             check_prereqs,
+            check_computer,
             use_lab_key,
             make_lab_key
         ])

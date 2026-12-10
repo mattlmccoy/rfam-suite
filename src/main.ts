@@ -5,7 +5,7 @@ import { ask, open as pickPath } from "@tauri-apps/plugin-dialog";
 import { check as checkSuiteUpdate, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { api } from "./api.ts";
-import type { Overview, ToolView, UpdateInfo } from "./types.ts";
+import type { Check, CheckStatus, Overview, ToolView, UpdateInfo } from "./types.ts";
 import { iconSvg } from "./icons.ts";
 import { buttonsFor, dotClass, groupBySteps, stateLabel, updateAllCandidates, type Action } from "./view.ts";
 
@@ -19,7 +19,10 @@ let suiteUpdate: Update | null = null;
 let installFix: string | null = null; // set when macOS runs the app from a temporary copy
 let selected: string | null = null; // the tool shown under the row
 const progress = new Map<string, string>(); // last install line per tool
-let tab: "tools" | "settings" = "tools";
+let tab: "tools" | "health" | "settings" = "tools";
+let health: Check[] | null = null; // last "Check computer" result
+let healthAt = "";
+let healthRunning = false;
 const logsOpen = new Set<string>(); // log panels kept open across refreshes
 let editing = false; // unsaved typing in a details panel: don't redraw over it
 
@@ -42,6 +45,7 @@ function render() {
   if (!ov) return;
   $("#tools-tab").hidden = tab !== "tools";
   $("#settings-tab").hidden = tab !== "settings";
+  $("#health-tab").hidden = tab !== "health";
   document.querySelectorAll<HTMLButtonElement>(".tab").forEach((b) =>
     b.setAttribute("aria-selected", String(b.dataset.tab === tab)),
   );
@@ -207,6 +211,93 @@ function applyTheme() {
 }
 darkQuery.addEventListener("change", applyTheme);
 applyTheme();
+
+// ------------------------------------------------------------------------- check computer
+
+const STATUS: Record<CheckStatus, { dot: string; word: string }> = {
+  fail: { dot: "bad", word: "Problem" },
+  warn: { dot: "attn", word: "Look" },
+  unknown: { dot: "off", word: "Unknown" },
+  ok: { dot: "on", word: "OK" },
+};
+
+async function runHealth() {
+  if (healthRunning) return;
+  healthRunning = true;
+  renderHealth();
+  try {
+    health = await api.checkComputer();
+    healthAt = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  } catch (e) {
+    toast(`The check didn't run: ${e}`, 12000);
+  } finally {
+    healthRunning = false;
+    renderHealth();
+  }
+}
+
+function healthReport(): string {
+  if (!health) return "";
+  const lines = [`RFAM Suite check, ${new Date().toISOString()}`];
+  let group = "";
+  for (const c of health) {
+    if (c.group !== group) lines.push("", `## ${(group = c.group)}`);
+    lines.push(`[${STATUS[c.status].word}] ${c.label}: ${c.detail}${c.fix ? `  -> ${c.fix}` : ""}`);
+  }
+  return lines.join("\n");
+}
+
+function renderHealth() {
+  const el = $("#health-tab");
+  const counts = { fail: 0, warn: 0, unknown: 0, ok: 0 } as Record<CheckStatus, number>;
+  for (const c of health ?? []) counts[c.status]++;
+  const summary = !health
+    ? "Checks the tools, their Python environments, GitHub access and the token's expiry, ports, disk space and the browser."
+    : counts.fail + counts.warn + counts.unknown === 0
+      ? `Everything checked out (${health.length} checks, ${esc(healthAt)}).`
+      : [
+          counts.fail && `${counts.fail} problem${counts.fail > 1 ? "s" : ""}`,
+          counts.warn && `${counts.warn} to look at`,
+          counts.unknown && `${counts.unknown} unknown`,
+        ]
+          .filter(Boolean)
+          .join(" · ") + ` (${esc(healthAt)})`;
+  const groups: [string, Check[]][] = [];
+  for (const c of health ?? []) {
+    const g = groups.find(([n]) => n === c.group);
+    g ? g[1].push(c) : groups.push([c.group, [c]]);
+  }
+  const worst = (cs: Check[]) => (["fail", "warn", "unknown", "ok"] as CheckStatus[]).find((s) => cs.some((c) => c.status === s))!;
+  el.innerHTML = `<div class="health">
+    <div class="health-h">
+      <div><h1>Check this computer</h1><p class="muted">${summary}</p></div>
+      <div class="row">
+        ${health ? `<button class="btn quiet" data-health="copy">Copy report</button>` : ""}
+        <button class="btn primary" data-health="run" ${healthRunning ? "disabled" : ""}>${healthRunning ? "Checking…" : health ? "Check again" : "Check"}</button>
+      </div>
+    </div>
+    ${groups
+      .map(([name, cs]) => {
+        const w = worst(cs);
+        // A tool whose every line is OK folds to one line, so problems stand out.
+        const fold = w === "ok" && cs.length > 1;
+        return `<details class="hgroup" ${fold ? "" : "open"}>
+          <summary><span class="dot ${STATUS[w].dot}"></span><span class="hg-name">${esc(name)}</span>
+            <span class="muted">${fold ? `${cs.length} checks OK` : ""}</span></summary>
+          ${cs
+            .map(
+              (c) => `<div class="hrow ${c.status}">
+                <span class="dot ${STATUS[c.status].dot}" title="${STATUS[c.status].word}"></span>
+                <span class="hr-label">${esc(c.label)}</span>
+                <span class="hr-detail">${esc(c.detail)}${c.fix ? `<span class="hr-fix">${esc(c.fix)}</span>` : ""}</span>
+              </div>`,
+            )
+            .join("")}
+        </details>`;
+      })
+      .join("")}
+  </div>`;
+}
 
 async function renderSettings() {
   const s = await api.suiteSettings();
@@ -514,6 +605,13 @@ document.addEventListener("click", async (ev) => {
     tab = el.dataset.tab as typeof tab;
     render();
     if (tab === "settings") renderSettings();
+    if (tab === "health") (health ? renderHealth() : runHealth());
+  } else if (el.dataset.health === "run") await runHealth();
+  else if (el.dataset.health === "copy") {
+    await navigator.clipboard.writeText(healthReport()).then(
+      () => toast("Copied. Paste it into a message; it holds no tokens."),
+      (e) => toast(`Couldn't copy: ${e}`),
+    );
   } else if (el.dataset.act) await act(el.dataset.act, el.dataset.id!);
   else if (el.dataset.act2) await act2(el.dataset.act2, el);
   else if (el.dataset.installv) await installOrUpdate(el.dataset.id!, el.dataset.installv);
