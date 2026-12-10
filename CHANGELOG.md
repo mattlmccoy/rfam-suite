@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.17
+
+- The app row fits a 1440-pixel window again with the new RIP tile (slightly narrower tiles); on a smaller window the row scrolls on its own instead of pushing the page and the panel below off the right edge.
+
 ## 0.1.16
 
 - One obvious place for each job. The RIP (PDF or image to printer layers) has its own tile next to RFAM Slicer. It comes with the slicer (same install, version and Hot Folder), and Launch starts the slicer if needed and opens the RIP in its own window.
