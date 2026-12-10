@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.10
+
+- Lab key: new lab computers get access to private tools (HEATR, RFAM Slicer) from a "RFAM Suite lab key.json" file in the lab's shared Dropbox. The suite finds it on start and re-reads it, so replacing the token in that one file reaches every computer. Settings > Private tools can use a key file or save one for the lab. A typed token still works and overrides the key.
+
 ## 0.1.9
 
 - VoxelBench (CT) joins the launcher in a new Measure step after RF sinter. It opens in its own Chrome or Edge window and reads scan folders from disk; scans are never uploaded.
