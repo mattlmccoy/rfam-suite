@@ -1,6 +1,6 @@
 [package]
 name = "rfam-suite"
-version = "0.1.17"
+version = "0.1.18"
 description = "RFAM Suite: installs, runs and updates the RFAM lab tools"
 authors = ["Matthew McCoy"]
 edition = "2021"
