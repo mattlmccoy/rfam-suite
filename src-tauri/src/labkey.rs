@@ -48,7 +48,7 @@ pub fn write(dir: &Path, token: &str) -> Result<PathBuf> {
 
 /// Folders that are Dropbox roots on this computer (any name containing "Dropbox", in the home
 /// folder or macOS's CloudStorage).
-fn dropbox_roots() -> Vec<PathBuf> {
+pub fn dropbox_roots() -> Vec<PathBuf> {
     let Some(home) = dirs::home_dir() else { return vec![] };
     let mut out = vec![];
     for parent in [home.clone(), home.join("Library").join("CloudStorage")] {

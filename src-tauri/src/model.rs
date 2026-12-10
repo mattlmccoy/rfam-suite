@@ -142,6 +142,10 @@ pub struct PostInstall {
     /// Skip unless this setting has a value.
     #[serde(default)]
     pub when_setting: Option<String>,
+    /// "pyspin": when `when_setting` is empty, look for the file on this computer instead
+    /// (see pyspin.rs) and use what is found as the setting's value.
+    #[serde(default)]
+    pub find: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

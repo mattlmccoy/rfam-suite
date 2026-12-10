@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.21
+
+- FLIR studio finds PySpin by itself. If the "PySpin wheel" setting is empty, installing or updating FLIR looks in Downloads, Desktop, the Spinnaker install folder and the lab Dropbox for Teledyne's spinnaker_python wheel for Python 3.12, or the .zip/.tar.gz it ships in. It keeps a copy under the suite's vendor/pyspin folder, so later versions still find it after the download is deleted. The setting can also point at the .zip now.
+
 ## 0.1.20
 
 - Picking a PySpin wheel in a tool's settings (FLIR studio) now installs it into the installed version right away, then asks you to restart the tool. Before, it only took effect on the next FLIR install, so a camera stayed "PySpin importable: no" on a computer that already had FLIR. A failed wheel install is now reported instead of skipped.

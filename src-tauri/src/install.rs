@@ -391,8 +391,28 @@ fn run_steps(tool: &Tool, root: &Path, settings: &Settings, only: Option<&[Strin
                 continue;
             }
         }
+        let mut found: Option<(String, String)> = None;
         if let Some(key) = &step.when_setting {
-            if ts.values.get(key).map(|v| v.trim().is_empty()).unwrap_or(true) {
+            let value = ts.values.get(key).map(|v| v.trim().to_string()).unwrap_or_default();
+            if step.find.as_deref() == Some("pyspin") {
+                match crate::pyspin::resolve(Some(&value), &|m| log(m)) {
+                    Ok(Some(p)) => found = Some((key.clone(), p.to_string_lossy().to_string())),
+                    Ok(None) => {
+                        log(&format!(
+                            "Skipped: {} (no spinnaker_python wheel for Python 3.12 in the {} setting, \
+                             Downloads, Desktop, the Spinnaker folder or the lab Dropbox)",
+                            step.label,
+                            key
+                        ));
+                        continue;
+                    }
+                    Err(e) if step.optional && only.is_none() => {
+                        log(&format!("Optional step failed: {e}"));
+                        continue;
+                    }
+                    Err(e) => return Err(e),
+                }
+            } else if value.is_empty() {
                 log(&format!("Skipped: {} (no {key} set)", step.label));
                 continue;
             }
@@ -401,7 +421,11 @@ fn run_steps(tool: &Tool, root: &Path, settings: &Settings, only: Option<&[Strin
         let argv: Vec<String> = step
             .argv
             .iter()
-            .map(|a| expand(a, tool, root, settings, Some(&uv)))
+            .map(|a| match &found {
+                Some((key, path)) => a.replace(&format!("{{setting:{key}}}"), path),
+                None => a.clone(),
+            })
+            .map(|a| expand(&a, tool, root, settings, Some(&uv)))
             .collect();
         let mut cmd = Command::new(resolve_program(tool, root, &argv[0]));
         cmd.args(&argv[1..]).current_dir(root);
@@ -702,9 +726,9 @@ mod setting_steps_tests {
         let mut t = t;
         t.post_install = vec![
             crate::model::PostInstall { label: "Install PySpin".into(), argv: vec!["x".into()], optional: true,
-                                        when_setting: Some("PYSPIN_WHEEL".into()) },
+                                        when_setting: Some("PYSPIN_WHEEL".into()), find: None },
             crate::model::PostInstall { label: "Always".into(), argv: vec!["y".into()], optional: false,
-                                        when_setting: None },
+                                        when_setting: None, find: None },
         ];
         assert_eq!(steps_for_settings(&t, &["PYSPIN_WHEEL".into()]), vec!["Install PySpin".to_string()]);
         assert!(steps_for_settings(&t, &["FRI_EXPERIMENTS_ROOT".into()]).is_empty());
