@@ -85,14 +85,26 @@
       "step": "grade",
       "kind": "operator",
       "summary": "STL to graded, armored print job: orient, Ink Armor, FGM solve, slice and stage for MetPrint.",
-      "note": "Private repo: add rfam-slicer to the suite's GitHub token. Until its first release, run it from the slicer folder on the Mac it was set up on (Details, Run from a local checkout).",
+      "note": "Private repo: the suite's GitHub token needs rfam-slicer. The release bundles the pinned HEATR and stager files; the 3-D solve route is Mac-only for now.",
       "source": {
         "github": "mattlmccoy/rfam-slicer",
         "asset": "rfam-tool-rfam-slicer-{version}.zip"
       },
       "setup": {
         "python": "3.12",
-        "uv_project": "."
+        "uv_project": ".",
+        "extra_envs": [
+          {
+            "dir": "vendor/envs/heatr",
+            "python": "3.12",
+            "requirements": "vendor/envs/heatr.requirements.txt"
+          },
+          {
+            "dir": "vendor/envs/meteor",
+            "python": "3.14",
+            "requirements": "vendor/envs/meteor.requirements.txt"
+          }
+        ]
       },
       "run": {
         "argv": [
@@ -117,6 +129,15 @@
       },
       "data_links": [
         "runs"
+      ],
+      "settings": [
+        {
+          "key": "RFAM_HOT_FOLDER",
+          "label": "MetPrint hot folder",
+          "env": "RFAM_HOT_FOLDER",
+          "kind": "folder",
+          "help": "Where Export puts print jobs for MetPrint on this computer."
+        }
       ]
     },
     {

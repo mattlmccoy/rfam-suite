@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.8
+
+- The RFAM Slicer installs from its private GitHub release, with its bundled HEATR (Python 3.12) and stager (Python 3.14) environments set up automatically, and a MetPrint hot folder setting.
+
 ## 0.1.7
 
 - Stop now really stops a tool that runs as a macOS login item (FLIR, the RF generator, the printer). The service runs the server through a wrapper (uv), so Stop looks up the whole parent chain to find and turn off the login item. Before, only the server was killed and macOS restarted it.
