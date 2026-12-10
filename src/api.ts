@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Overview, Release, ToolSettings, UpdateInfo, Check } from "./types.ts";
+import type { Overview, Release, ToolSettings, UpdateInfo, Check, Build } from "./types.ts";
 
 export const api = {
   overview: () => invoke<Overview>("overview"),
@@ -40,6 +40,14 @@ export const api = {
   makeLabKey: (dir: string) => invoke<string>("make_lab_key", { dir }),
   toolSettings: (id: string) => invoke<ToolSettings>("tool_settings", { id }),
   saveToolSettings: (id: string, settings: ToolSettings) => invoke<void>("save_tool_settings", { id, settings }),
+  builds: () => invoke<Build[]>("list_builds"),
+  createBuild: (part: string, note: string) => invoke<Build>("create_build", { part, note }),
+  linkBuildItem: (id: string, step: string, label: string, path: string) =>
+    invoke<Build>("link_build_item", { id, step, label, path }),
+  setBuildStep: (id: string, step: string, state: string, title: string) =>
+    invoke<Build>("set_build_step", { id, step, state, title }),
+  exportBuild: (id: string, dest: string) => invoke<string>("export_build", { id, dest }),
+  saveDiagnostics: (dest: string) => invoke<string>("save_diagnostics", { dest }),
   checkComputer: () => invoke<Check[]>("check_computer"),
   prereqs: (id: string) =>
     invoke<{ label: string; ok: boolean; output: string; help_url?: string | null }[]>("check_prereqs", { id }),
