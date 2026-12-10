@@ -26,6 +26,11 @@
       "summary": "Tune and run the RF generator, record the thermal field"
     },
     {
+      "id": "measure",
+      "name": "Measure",
+      "summary": "CT scans of the finished part: pores, density, CAD comparison"
+    },
+    {
       "id": "bench",
       "name": "Bench",
       "summary": "Utilities used now and then"
@@ -359,6 +364,15 @@
           "label": "a recording is running or armed"
         }
       ]
+    },
+    {
+      "id": "voxelbench",
+      "name": "VoxelBench (CT)",
+      "step": "measure",
+      "kind": "link",
+      "summary": "Review and measure X-ray CT scans: pores, density, CAD comparison, wall thickness.",
+      "note": "Opens in its own Chrome or Edge window, which can read scan folders from disk. Scans stay on this computer and are never uploaded.",
+      "url": "https://mattlmccoy.github.io/voxelbench/"
     },
     {
       "id": "nanovna",
