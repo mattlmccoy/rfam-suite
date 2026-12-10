@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.11
+
+- Lab key: the folder and file pickers say what they are for, Settings explains that "Save a lab key for the lab…" writes the file into the folder you choose, and a key file that is not plain JSON (TextEdit rich text) gets a message saying so.
+
 ## 0.1.10
 
 - Lab key: new lab computers get access to private tools (HEATR, RFAM Slicer) from a "RFAM Suite lab key.json" file in the lab's shared Dropbox. The suite finds it on start and re-reads it, so replacing the token in that one file reaches every computer. Settings > Private tools can use a key file or save one for the lab. A typed token still works and overrides the key.
