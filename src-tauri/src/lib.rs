@@ -622,12 +622,55 @@ fn make_lab_key(state: tauri::State<'_, AppState>, dir: String) -> Result<String
     labkey::write(Path::new(&dir), &t).map(|p| p.display().to_string()).map_err(err)
 }
 
+/// Save a tool's settings. When a changed setting feeds a post-install step (FLIR's PySpin wheel),
+/// that step runs now on the installed version instead of waiting for the next install.
+/// Answers what ran, or None.
 #[tauri::command]
-fn save_tool_settings(state: tauri::State<'_, AppState>, id: String, settings: ToolSettings) -> Result<(), String> {
-    state.catalog_tool(&id)?;
-    let mut s = state.settings.lock();
-    s.tools.insert(id, settings);
-    s.save().map_err(err)
+async fn save_tool_settings(
+    window: tauri::Window,
+    state: tauri::State<'_, AppState>,
+    id: String,
+    settings: ToolSettings,
+) -> Result<Option<String>, String> {
+    let cat = state.catalog_tool(&id)?;
+    let changed: Vec<String> = {
+        let mut s = state.settings.lock();
+        let before = s.tool(&id);
+        let keys = settings
+            .values
+            .iter()
+            .filter(|(k, v)| !v.trim().is_empty() && before.values.get(*k) != Some(*v))
+            .map(|(k, _)| k.clone())
+            .collect();
+        s.tools.insert(id.clone(), settings);
+        s.save().map_err(err)?;
+        keys
+    };
+    let s = state.settings.lock().clone();
+    let tool = install::effective_tool(&cat, &s);
+    let labels = install::steps_for_settings(&tool, &changed);
+    let root = match install::active_root(&id, &s) {
+        Some(r) if !labels.is_empty() && r.is_dir() => r,
+        _ => return Ok(None),
+    };
+    let app = state.inner().clone();
+    if !app.busy_ops.lock().insert(id.clone()) {
+        return Err("Saved, but the tool is busy installing: the new setting applies when that finishes.".into());
+    }
+    let w = window.clone();
+    let id2 = id.clone();
+    let res = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let log = |line: &str| {
+            let _ = w.emit("tool-progress", (id2.clone(), line.to_string()));
+        };
+        install::run_setting_steps(&tool, &root, &s, &changed, &log).map_err(err)
+    })
+    .await
+    .map_err(err)
+    .and_then(|r| r);
+    state.busy_ops.lock().remove(&id);
+    res?;
+    Ok(Some(format!("{} done. Restart {} to use it.", labels.join(", "), cat.name)))
 }
 
 #[tauri::command]

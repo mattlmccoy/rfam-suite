@@ -364,9 +364,33 @@ pub fn resolve_program(tool: &Tool, root: &Path, program: &str) -> PathBuf {
 }
 
 fn run_post_install(tool: &Tool, root: &Path, settings: &Settings, log: Log) -> Result<()> {
+    run_steps(tool, root, settings, None, log)
+}
+
+/// The post-install steps that depend on one of `keys` (a setting the person just changed), run
+/// against an already installed version, so e.g. a PySpin wheel picked after install takes effect
+/// without reinstalling. Returns the labels of the steps that ran.
+pub fn steps_for_settings(tool: &Tool, keys: &[String]) -> Vec<String> {
+    tool.post_install
+        .iter()
+        .filter(|s| s.when_setting.as_ref().map(|k| keys.contains(k)).unwrap_or(false))
+        .map(|s| s.label.clone())
+        .collect()
+}
+
+pub fn run_setting_steps(tool: &Tool, root: &Path, settings: &Settings, keys: &[String], log: Log) -> Result<()> {
+    run_steps(tool, root, settings, Some(keys), log)
+}
+
+fn run_steps(tool: &Tool, root: &Path, settings: &Settings, only: Option<&[String]>, log: Log) -> Result<()> {
     let uv = ensure_uv(log)?;
     let ts = settings.tool(&tool.id);
     for step in &tool.post_install {
+        if let Some(only) = only {
+            if !step.when_setting.as_ref().map(|k| only.contains(k)).unwrap_or(false) {
+                continue;
+            }
+        }
         if let Some(key) = &step.when_setting {
             if ts.values.get(key).map(|v| v.trim().is_empty()).unwrap_or(true) {
                 log(&format!("Skipped: {} (no {key} set)", step.label));
@@ -383,7 +407,8 @@ fn run_post_install(tool: &Tool, root: &Path, settings: &Settings, log: Log) -> 
         cmd.args(&argv[1..]).current_dir(root);
         match run_logged(&mut cmd, log) {
             Ok(()) => {}
-            Err(e) if step.optional => log(&format!("Optional step failed: {e}")),
+            // A step the person asked for by changing its setting must say when it fails.
+            Err(e) if step.optional && only.is_none() => log(&format!("Optional step failed: {e}")),
             Err(e) => return Err(e),
         }
     }
@@ -664,5 +689,25 @@ mod tests {
         assert_eq!(expand("{port}", &tool, r, &s, None), "8020");
         assert_eq!(expand("--ip={setting:VPI_IP}", &tool, r, &s, None), "--ip=192.168.0.2");
         assert_eq!(expand("{setting:MISSING}", &tool, r, &s, None), "");
+    }
+}
+
+#[cfg(test)]
+mod setting_steps_tests {
+    use super::*;
+
+    #[test]
+    fn a_changed_wheel_setting_selects_only_its_step() {
+        let t = crate::model::builtin_catalog().tools.into_iter().find(|t| t.id == "flir").unwrap();
+        let mut t = t;
+        t.post_install = vec![
+            crate::model::PostInstall { label: "Install PySpin".into(), argv: vec!["x".into()], optional: true,
+                                        when_setting: Some("PYSPIN_WHEEL".into()) },
+            crate::model::PostInstall { label: "Always".into(), argv: vec!["y".into()], optional: false,
+                                        when_setting: None },
+        ];
+        assert_eq!(steps_for_settings(&t, &["PYSPIN_WHEEL".into()]), vec!["Install PySpin".to_string()]);
+        assert!(steps_for_settings(&t, &["FRI_EXPERIMENTS_ROOT".into()]).is_empty());
+        assert!(steps_for_settings(&t, &[]).is_empty());
     }
 }
