@@ -24,7 +24,7 @@ struct KeyFile {
 /// The token in a key file.
 pub fn read(path: &Path) -> Result<String> {
     let bytes = std::fs::read(path).map_err(|e| anyhow!("can't read {}: {e}", path.display()))?;
-    let k: KeyFile = serde_json::from_slice(&bytes).map_err(|_| anyhow!("{} is not an RFAM Suite lab key", path.display()))?;
+    let k: KeyFile = serde_json::from_slice(&bytes).map_err(|_| anyhow!("{} is not an RFAM Suite lab key. It must be plain JSON (TextEdit saves rich text): use Settings > \"Save a lab key for the lab…\" to write one", path.display()))?;
     let t = k.github_token.trim().to_string();
     if !(t.starts_with("github_pat_") || t.starts_with("ghp_")) {
         bail!("{} has no GitHub token in it", path.display());

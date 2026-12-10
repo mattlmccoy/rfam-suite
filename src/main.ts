@@ -224,7 +224,7 @@ async function renderSettings() {
       s.lab_key_path
         ? `Using the lab key <span class="mono">${esc(s.lab_key_path)}</span>.`
         : s.github_token_set
-          ? "Using a token typed in on this computer."
+          ? "Using a token typed in on this computer. To give other lab computers access, click <b>Save a lab key for the lab…</b> and choose a folder in the lab's shared Dropbox, at most 4 folders inside it. The suite writes <span class=\"mono\">RFAM Suite lab key.json</span> there for you; don't make the file by hand."
           : "No access yet: the suite looks for the lab key (<span class=\"mono\">RFAM Suite lab key.json</span>) in the lab's shared Dropbox folder when it starts. If it isn't found, pick it here."
     }</small></span>
       <span class="row"><button class="btn" id="use-labkey">Use lab key file…</button>${
@@ -254,7 +254,11 @@ async function renderSettings() {
     }),
   );
   $("#use-labkey").onclick = async () => {
-    const p = await pickPath({ directory: false });
+    const p = await pickPath({
+      directory: false,
+      title: "Choose the file named \"RFAM Suite lab key.json\"",
+      filters: [{ name: "RFAM Suite lab key", extensions: ["json"] }],
+    });
     if (typeof p !== "string") return;
     try {
       await api.useLabKey(p);
@@ -267,7 +271,10 @@ async function renderSettings() {
   const mk = document.querySelector<HTMLButtonElement>("#make-labkey");
   if (mk)
     mk.onclick = async () => {
-      const d = await pickPath({ directory: true });
+      const d = await pickPath({
+        directory: true,
+        title: "Choose a lab-shared Dropbox folder: the suite writes \"RFAM Suite lab key.json\" into it",
+      });
       if (typeof d !== "string") return;
       try {
         const f = await api.makeLabKey(d);
