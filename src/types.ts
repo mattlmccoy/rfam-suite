@@ -15,7 +15,7 @@ export interface ToolView {
   id: string;
   name: string;
   step: string;
-  kind: "operator" | "link";
+  kind: "operator" | "link" | "page";
   summary: string;
   note?: string | null;
   url?: string | null;

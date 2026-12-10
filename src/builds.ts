@@ -5,8 +5,8 @@ import type { Build, BuildStep, BuildStepId, BuildStepState } from "./types.ts";
 import { iconSvg } from "./icons.ts";
 
 export const CHAIN: { step: BuildStepId; name: string; tool: string; next?: string }[] = [
-  { step: "simulate", name: "Simulate", tool: "heatr", next: "Send to Slicer" },
-  { step: "slice", name: "Grade and slice", tool: "rfam-slicer", next: "Send to printer" },
+  { step: "simulate", name: "Simulate", tool: "heatr", next: "Open in Slicer" },
+  { step: "slice", name: "Grade and slice", tool: "rfam-slicer", next: "Open job in Printer" },
   { step: "print", name: "Print", tool: "vpi", next: "Set up RF sinter" },
   { step: "sinter", name: "RF sinter", tool: "tc", next: "Open in VoxelBench" },
   { step: "measure", name: "Measure", tool: "voxelbench" },
