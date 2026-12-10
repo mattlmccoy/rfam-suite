@@ -147,6 +147,14 @@ fn activate(id: &str) -> bool {
         .unwrap_or(false)
 }
 
+fn close(id: &str) -> bool {
+    client()
+        .get(format!("http://127.0.0.1:{DEBUG_PORT}/json/close/{id}"))
+        .send()
+        .map(|r| r.status().is_success())
+        .unwrap_or(false)
+}
+
 /// Bring the tool's window to the front if it is open, otherwise open it as a standalone app
 /// window. Answers true when an existing window was reused. Blocking: call off the UI thread.
 pub fn open_app_window(browser: &Path, url: &str) -> std::io::Result<bool> {
@@ -155,6 +163,21 @@ pub fn open_app_window(browser: &Path, url: &str) -> std::io::Result<bool> {
             return Ok(true);
         }
     }
+    spawn_app_window(browser, url)
+}
+
+/// Open this exact address (a hand-off: the tool's page with ?open=...): an open window of the
+/// tool is closed first, so the tool shows the handed-off file in one window, not two.
+pub fn open_app_window_at(browser: &Path, url: &str) -> std::io::Result<bool> {
+    if let Ok(Some(id)) = find_window(url) {
+        if close(&id) {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        }
+    }
+    spawn_app_window(browser, url)
+}
+
+fn spawn_app_window(browser: &Path, url: &str) -> std::io::Result<bool> {
     let profile = paths::base().join("browser-profile");
     std::fs::create_dir_all(&profile)?;
     let mut cmd = Command::new(browser);

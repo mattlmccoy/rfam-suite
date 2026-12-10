@@ -359,6 +359,40 @@ async fn open_tool(handle: tauri::AppHandle, state: tauri::State<'_, AppState>, 
         Some(run) => format!("{}{}", busy::base_url(run.port), run.ui),
         None => t.url.clone().ok_or("nothing to open")?,
     };
+    show_tool(&handle, &state, &t, url, false).await
+}
+
+/// Tools whose pages open a handed-off file from `?open=<absolute path>` (RFAM Slicer 0.1.2+,
+/// Printer 0.38.2+). An older version ignores the parameter; the suite also copies the path.
+const OPENS_HANDOFF: [&str; 2] = ["rfam-slicer", "vpi"];
+
+/// The tool's page with `?open=<path>`, or None when the tool doesn't take hand-offs.
+fn handoff_url(base: &str, id: &str, path: &str) -> Option<String> {
+    if !OPENS_HANDOFF.contains(&id) || path.is_empty() {
+        return None;
+    }
+    let mut u = tauri::Url::parse(base).ok()?;
+    u.query_pairs_mut().append_pair("open", path);
+    Some(u.to_string())
+}
+
+/// Open the next tool of a build with the previous step's file (Builds tab, "Send to ...").
+/// Answers "opened" when the tool takes the file itself, "copied" when only the tool was opened.
+#[tauri::command]
+async fn hand_off(handle: tauri::AppHandle, state: tauri::State<'_, AppState>, id: String, path: String) -> Result<String, String> {
+    let t = state.tool(&id)?;
+    let run = t.run.clone().ok_or("this tool has no page to hand a file to")?;
+    let base = format!("{}{}", busy::base_url(run.port), run.ui);
+    match handoff_url(&base, &id, &path) {
+        Some(url) => show_tool(&handle, &state, &t, url, true).await.map(|_| "opened".into()),
+        None => show_tool(&handle, &state, &t, base, false).await.map(|_| "copied".into()),
+    }
+}
+
+/// Show `url` in the tool's window. `fresh`: load this exact address even if the tool's window
+/// is already open (a hand-off), instead of only bringing that window to the front.
+async fn show_tool(handle: &tauri::AppHandle, state: &tauri::State<'_, AppState>, t: &Tool, url: String, fresh: bool) -> Result<String, String> {
+    let id = t.id.clone();
     let (mode, browser) = {
         let s = state.settings.lock();
         (appwin::mode(s.window_mode.as_deref()), appwin::find_browser(s.browser_path.as_deref()))
@@ -367,7 +401,9 @@ async fn open_tool(handle: tauri::AppHandle, state: tauri::State<'_, AppState>, 
     if mode == "chrome" || t.run.is_none() {
         if let Some(b) = browser.clone() {
             let u = url.clone();
-            tauri::async_runtime::spawn_blocking(move || appwin::open_app_window(&b, &u))
+            tauri::async_runtime::spawn_blocking(move || {
+                if fresh { appwin::open_app_window_at(&b, &u) } else { appwin::open_app_window(&b, &u) }
+            })
                 .await
                 .map_err(err)?
                 .map_err(err)?;
@@ -381,11 +417,14 @@ async fn open_tool(handle: tauri::AppHandle, state: tauri::State<'_, AppState>, 
     // The suite's own window (also the fallback when no Chrome-family browser is installed).
     let label = format!("tool-{id}");
     if let Some(w) = handle.get_webview_window(&label) {
+        if fresh {
+            w.navigate(url.parse().map_err(err)?).map_err(err)?;
+        }
         let _ = w.unminimize();
         w.set_focus().map_err(err)?;
         return Ok("suite".into());
     }
-    WebviewWindowBuilder::new(&handle, label, WebviewUrl::External(url.parse().map_err(err)?))
+    WebviewWindowBuilder::new(handle, label, WebviewUrl::External(url.parse().map_err(err)?))
         .title(&t.name)
         .inner_size(1440.0, 900.0)
         .min_inner_size(800.0, 560.0)
@@ -806,6 +845,7 @@ pub fn run() {
             needs_install_fix,
             finish_install,
             tool_url,
+            hand_off,
             tool_log,
             log_path,
             suite_settings,
@@ -923,5 +963,24 @@ mod e2e {
         assert_eq!(install::rollback("vpi").unwrap(), "0.25.0");
         assert!(!busy::port_in_use(8020));
         let _ = std::fs::remove_dir_all(&home);
+    }
+}
+
+#[cfg(test)]
+mod handoff_tests {
+    use super::handoff_url;
+
+    #[test]
+    fn handoff_url_adds_open_for_tools_that_take_it() {
+        assert_eq!(
+            handoff_url("http://127.0.0.1:8765/", "rfam-slicer", "/Users/m/Hot Folder/cone&1.stl").as_deref(),
+            Some("http://127.0.0.1:8765/?open=%2FUsers%2Fm%2FHot+Folder%2Fcone%261.stl")
+        );
+        assert_eq!(
+            handoff_url("http://127.0.0.1:8020/", "vpi", "C:\\Hot Folder\\cone").as_deref(),
+            Some("http://127.0.0.1:8020/?open=C%3A%5CHot+Folder%5Ccone")
+        );
+        assert_eq!(handoff_url("http://127.0.0.1:8030/", "tc", "/x"), None);
+        assert_eq!(handoff_url("http://127.0.0.1:8765/", "rfam-slicer", ""), None);
     }
 }

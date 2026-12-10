@@ -16,6 +16,8 @@ export const api = {
   /** Opens the tool's window; answers where it opened ("Google Chrome", "suite", "browser"…). */
   open: (id: string) => invoke<string>("open_tool", { id }),
   url: (id: string) => invoke<string>("tool_url", { id }),
+  /** "opened": the tool took the file itself; "copied": only the tool was opened. */
+  handOff: (id: string, path: string) => invoke<"opened" | "copied">("hand_off", { id, path }),
   log: (id: string) => invoke<string>("tool_log", { id }),
   logPath: (id: string) => invoke<string>("log_path", { id }),
   suiteSettings: () =>

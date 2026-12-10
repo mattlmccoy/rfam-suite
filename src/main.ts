@@ -283,8 +283,8 @@ async function buildAction(el: HTMLElement) {
         await act("open", el.dataset.id!);
         return;
       case "handoff": {
-        // Until each tool takes a hand-off itself: open the next tool, mark the next step running,
-        // and copy the last linked path so it can be pasted into the tool's Open box.
+        // Open the next tool with the previous step's last linked file or folder. RFAM Slicer and
+        // the Printer open it themselves (?open=); for the others, and as a backup, the path is copied.
         if (!step || !NEXT[step]) return;
         const next = NEXT[step]!;
         const from = b.steps.find((s) => s.step === step);
@@ -294,8 +294,17 @@ async function buildAction(el: HTMLElement) {
         openStep = next;
         drawBuilds();
         const tool = ov?.tools.find((t) => t.id === STEP_TOOL[next]);
-        if (tool) await act(tool.kind === "link" ? "open-link" : tool.state === "running" ? "open" : "start", tool.id);
-        toast(last ? `Opened ${tool?.name ?? next}. The ${from ? "previous step's" : ""} path is copied: paste it into the tool's Open box.` : `Opened ${tool?.name ?? next}.`, 9000);
+        if (!tool) return;
+        const name = last ? last.value.split(/[\\/]/).filter(Boolean).pop() : "";
+        if (last && tool.kind !== "link") {
+          if (tool.state === "not_installed") { toast(`Install ${tool.name} first (Apps tab).`, 9000); return; }
+          if (tool.state === "stopped" || tool.state === "crashed") await api.start(tool.id);   // waits until it answers
+          const how = await api.handOff(tool.id, last.value);
+          toast(how === "opened" ? `Opened ${name} in ${tool.name}.` : `Opened ${tool.name}. The path is copied: paste it into the tool's Open box.`, 9000);
+          return;
+        }
+        await act(tool.kind === "link" ? "open-link" : tool.state === "running" ? "open" : "start", tool.id);
+        toast(last ? `Opened ${tool.name}. The path is copied: paste it into the tool's Open box.` : `Opened ${tool.name}.`, 9000);
         return;
       }
       case "export": {
