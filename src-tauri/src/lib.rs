@@ -11,6 +11,7 @@ mod install;
 mod labkey;
 mod model;
 mod paths;
+mod pyspin;
 mod runner;
 mod settings;
 mod sources;

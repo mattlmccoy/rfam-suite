@@ -336,7 +336,7 @@
           "key": "PYSPIN_WHEEL",
           "label": "PySpin wheel",
           "kind": "file",
-          "help": "The spinnaker_python wheel from FLIR's download. Installed into each new version. Never redistributed."
+          "help": "Optional. The spinnaker_python wheel (or the .zip it came in) from Teledyne's download. Left empty, the suite looks in Downloads, Desktop, the Spinnaker folder and the lab Dropbox, and keeps its own copy for later versions. Never redistributed."
         }
       ],
       "post_install": [
@@ -351,7 +351,8 @@
             "{setting:PYSPIN_WHEEL}"
           ],
           "optional": true,
-          "when_setting": "PYSPIN_WHEEL"
+          "when_setting": "PYSPIN_WHEEL",
+          "find": "pyspin"
         }
       ],
       "prereqs": [
