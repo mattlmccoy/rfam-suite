@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111316">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="RFAM rig">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg">
+<title>RFAM rig</title>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f5f7,#111316);--card:light-dark(#fff,#171a1e);--raised:light-dark(#eef0f3,#1f2329);--inset:light-dark(#f9fafb,#0c0e11);
+--hair:light-dark(rgba(17,19,22,.1),rgba(232,235,240,.09));--hair2:light-dark(rgba(17,19,22,.16),rgba(232,235,240,.15));
+--ink:light-dark(#16191d,#e8ebf0);--ink2:light-dark(#474e59,#a4abb5);--muted:light-dark(#68707d,#80889a);
+--acc:light-dark(#a35a00,#ffb454);--accf:light-dark(#f5a623,#ffb454);--live:light-dark(#1e9a5e,#4cc38a);--stop:light-dark(#c62828,#e5484d);
+--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
+#app{height:100%;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--hair)}
+header b{font-size:18px}
+.mode{font:500 12px var(--mono);padding:4px 9px;border-radius:999px;border:1px solid var(--hair2);color:var(--ink2);white-space:nowrap}
+.mode.ctl{border-color:var(--acc);color:var(--acc)}
+.banner{margin:10px 14px 0;padding:10px 12px;border-radius:10px;font-size:14px;background:color-mix(in srgb,var(--stop) 14%,var(--card));border:1px solid var(--stop)}
+.banner.info{background:var(--card);border-color:var(--hair2)}
+main{flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.pn{background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:12px}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.lbl{color:var(--muted);font-size:12px}
+.big{font:500 30px/1.1 var(--mono);font-variant-numeric:tabular-nums}
+.big small{font-size:14px;color:var(--muted)}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.st{display:inline-flex;align-items:center;gap:6px;font:500 13px var(--mono)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}
+.dot.on{background:var(--accf)}.dot.ok{background:var(--live)}.dot.bad{background:var(--stop)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mini{background:var(--inset);border:1px solid var(--hair);border-radius:8px;padding:7px 9px}
+.mini .num{font-size:17px}
+button{font:inherit}
+.b{min-height:46px;border-radius:10px;border:1px solid var(--hair2);background:var(--raised);color:var(--ink);font-weight:500;padding:0 12px;width:100%}
+.b.pri{background:var(--accf);color:#16191d;border-color:transparent}
+.b:disabled{opacity:.4}
+.b.pri:disabled{background:var(--raised);color:var(--ink)}
+.b.hold{position:relative;overflow:hidden}
+.b.hold i{position:absolute;inset:0;background:color-mix(in srgb,var(--accf) 55%,transparent);transform-origin:left;transform:scaleX(0)}
+.b.hold span{position:relative}
+.step{display:grid;grid-template-columns:52px 1fr 52px;gap:8px;align-items:center}
+.step .num{text-align:center;font-size:22px}
+input{font:16px var(--mono);height:44px;border-radius:10px;border:1px solid var(--hair2);background:var(--inset);color:var(--ink);padding:0 10px;width:100%}
+.bar{height:7px;background:var(--raised);border-radius:4px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--accf)}
+.tile .st{display:flex;margin-top:2px}
+.tile{display:grid;grid-template-columns:38px 1fr auto;gap:10px;align-items:center;text-align:left;width:100%;color:inherit;background:var(--card);border:1px solid var(--hair);border-radius:12px;padding:10px 12px}
+.ico{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;background:var(--raised);font:600 12px var(--mono);color:var(--acc)}
+.note{font-size:13px;color:var(--muted)}
+.stop{flex:none;margin:8px 14px 10px;height:58px;border:0;border-radius:14px;background:var(--stop);color:#fff;font-size:18px;font-weight:650;letter-spacing:.01em}
+.stop:active{filter:brightness(.85)}
+nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--hair);padding-bottom:env(safe-area-inset-bottom);background:var(--card)}
+nav button{height:52px;border:0;background:none;color:var(--muted);font-weight:500}
+nav button[aria-selected=true]{color:var(--acc)}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;z-index:5}
+.sheet>div{background:var(--card);width:100%;border-radius:16px 16px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+.toast{position:fixed;left:14px;right:14px;top:calc(60px + env(safe-area-inset-top));background:var(--ink);color:var(--bg);padding:10px 12px;border-radius:10px;font-size:14px;z-index:6}
+.pair{padding:24px 18px;display:flex;flex-direction:column;gap:12px;max-width:460px;margin:0 auto;width:100%}
+h1{font-size:26px;line-height:1.1;margin:8px 0 0}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+{
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k,v); } catch {} } };
+let token = store.get("rfam-token");
+let screen = store.get("rfam-screen") || "rig";
+let st = null, lastOk = 0, sp = null, sheet = null, toastT = 0, prev = null, wake = null;
+
+function toast(msg, ms = 4000) {
+  let t = $(".toast"); if (!t) { t = document.createElement("div"); t.className = "toast"; document.body.append(t); }
+  t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, ms);
+}
+async function call(method, path, body) {
+  const r = await fetch(path, { method, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) }, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
+  const v = await r.json().catch(() => ({}));
+  if (r.status === 401) { token = null; store.set("rfam-token", null); render(); }
+  if (!r.ok) throw new Error(v.error || ("HTTP " + r.status));
+  return v;
+}
+async function act(action, extra = {}, okMsg) {
+  try { await call("POST", "/api/act", { action, ...extra }); if (okMsg) toast(okMsg); poll(); }
+  catch (e) { toast(e.message, 7000); }
+}
+async function stop(scope) {
+  try {
+    const v = await call("POST", "/api/stop", { scope });
+    const not = Object.entries(v.parts || {}).filter(([, p]) => p.not_running).map(([k]) => k === "rf" ? "RF" : "printer");
+    toast("STOP sent" + (not.length ? ` (${not.join(" and ")} not running)` : "") + ". Check the rig.", 6000);
+  } catch (e) { toast("STOP did not get through: " + e.message + ". Use the physical e-stop.", 12000); }
+  poll();
+}
+function ask(title, text, yes, fn) {
+  sheet = { title, text, yes, fn }; renderSheet();
+}
+function renderSheet() {
+  document.querySelector(".sheet")?.remove();
+  if (!sheet) return;
+  const d = document.createElement("div"); d.className = "sheet";
+  d.innerHTML = `<div><b style="font-size:18px">${esc(sheet.title)}</b><div class="note">${esc(sheet.text)}</div><button class="b pri" data-k="yes">${esc(sheet.yes)}</button><button class="b" data-k="no">Cancel</button></div>`;
+  d.addEventListener("click", (e) => { const k = e.target.closest("[data-k]")?.dataset.k; if (k === "yes") { const f = sheet.fn; sheet = null; renderSheet(); f(); } else if (k === "no" || e.target === d) { sheet = null; renderSheet(); } });
+  document.body.append(d);
+}
+
+// ------------------------------------------------------------------ pairing
+function renderPair() {
+  const code = (location.hash.match(/pair=(\d{6})/) || [])[1] || "";
+  const guess = /iPhone/.test(navigator.userAgent) ? "iPhone" : /iPad/.test(navigator.userAgent) ? "iPad" : /Android/.test(navigator.userAgent) ? "Android phone" : "Phone";
+  $("#app").innerHTML = `<div class="pair"><h1>Pair this phone with the RFAM Suite</h1>
+    <p class="note">In the suite on the lab computer, open the Phone tab and click Pair a phone. Scan the code, or type the six digits here.</p>
+    <label class="lbl" for="code">Pairing code</label><input id="code" inputmode="numeric" maxlength="6" value="${esc(code)}" autocomplete="one-time-code">
+    <label class="lbl" for="name">Name this phone</label><input id="name" maxlength="40" value="${esc(guess)}">
+    <button class="b pri" id="go">Pair</button>
+    <p class="note">This phone starts in monitor mode: it sees the rig and can STOP it. Control is given at the lab computer, for a set time.</p></div>`;
+  $("#go").onclick = async () => {
+    try {
+      const v = await call("POST", "/api/pair", { code: $("#code").value.trim(), name: $("#name").value.trim() });
+      token = v.token; store.set("rfam-token", token); history.replaceState(null, "", "/"); start();
+    } catch (e) { toast(e.message, 7000); }
+  };
+}
+
+// ------------------------------------------------------------------ helpers
+const n = (v, d = 0) => (typeof v === "number" && isFinite(v)) ? v.toFixed(d) : "–";
+const dur = (s) => { if (typeof s !== "number" || !isFinite(s)) return "–"; s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h} h ${m} min` : `${m}:${String(x).padStart(2, "0")}`; };
+const ctlMine = () => !!st?.control?.mine;
+function tcState(tc) {
+  if (!tc?.up) return ["", "Not running"];
+  if (tc.state === "fault") return ["bad", "FAULT"];
+  if (tc.rf_on) return ["on", "RF ON"];
+  if (tc.state === "disconnected" || tc.state === "idle") return ["", "Not connected"];
+  return [tc.armed ? "ok" : "", tc.armed ? "Armed, RF off" : "Disarmed"];
+}
+function printEta(p) {
+  if (!p || !p.n_steps || !p.step_index || !p.elapsed_s) return null;
+  return p.elapsed_s / p.step_index * (p.n_steps - p.step_index);
+}
+function hottest(st) {
+  const rois = (st.flir?.rois || []).filter((r) => r.valid && typeof r.max_c === "number");
+  const tcR = (st.tc?.roi_temps || []).filter((r) => typeof r?.max_c === "number");
+  const all = rois.length ? rois : tcR;
+  return all.length ? all.reduce((a, b) => (b.max_c > a.max_c ? b : a)) : null;
+}
+
+// ------------------------------------------------------------------ screens
+function rigScreen() {
+  const tc = st.tc, v = st.vpi, f = st.flir, [cls, word] = tcState(tc), p = v.print || {}, hot = hottest(st);
+  const jobs = (st.jobs || []).filter((j) => !["tc", "vpi", "flir"].includes(j.id));
+  return `
+  <button class="tile" data-go="rf"><div class="ico">RF</div><div><b>T&amp;C generator</b><div class="st"><span class="dot ${cls}"></span>${esc(word)}${tc.rf_on ? " · " + n(tc.forward_w) + " W" : ""}</div></div><span class="num">${tc.rf_clock?.burn_s != null ? dur(tc.rf_clock.burn_s) : ""}</span></button>
+  <button class="tile" data-go="rf"><div class="ico">IR</div><div><b>FLIR camera</b><div class="st"><span class="dot ${f.up ? (f.recording === "recording" ? "on" : "ok") : ""}"></span>${f.up ? (f.recording === "recording" ? "Recording" : "Live") + (hot ? " · max " + n(hot.max_c, 1) + " °C" : "") : "Not running"}</div></div><span class="num">${f.recording === "recording" ? "REC" : ""}</span></button>
+  <button class="tile" data-go="printer"><div class="ico">PR</div><div><b>Printer</b><div class="st"><span class="dot ${!v.up ? "" : v.estop ? "bad" : p.state === "running" ? "on" : "ok"}"></span>${!v.up ? "Not running" : v.estop ? "E-stop" : esc(p.state || "idle")}${v.job?.name ? " · " + esc(v.job.name) : ""}</div></div><span class="num">${p.n_layers ? (p.print_layer ?? p.layer) + "/" + p.n_layers : ""}</span></button>
+  ${jobs.map((j) => `<div class="tile"><div class="ico">${esc(j.name.slice(0, 2).toUpperCase())}</div><div><b>${esc(j.name)}</b><div class="st">${j.busy.length ? esc(j.busy.join(", ")) : "idle"}</div></div><span></span></div>`).join("")}
+  <p class="note">${ctlMine() ? "" : "Monitor mode: STOP always works here. To control the rig from this phone, give it control in the suite's Phone tab."}</p>`;
+}
+
+function rfScreen() {
+  const tc = st.tc, f = st.flir, [cls, word] = tcState(tc), lim = tc.limits || {}, mine = ctlMine();
+  if (sp == null || !mine) sp = Math.round(tc.setpoint_w ?? 0);
+  const hot = hottest(st), rois = (f.rois || []).filter((r) => r.name);
+  if (!tc.up) return `<div class="pn"><b>T&amp;C generator isn't running</b><div class="note">Start it from the suite on the lab computer.</div></div>` + flirPanel(f, rois, mine);
+  return `
+  <div class="pn"><div class="row"><span class="st"><span class="dot ${cls}"></span>${esc(word)}</span><span class="lbl">${tc.frequency_hz ? n(tc.frequency_hz / 1e6, 2) + " MHz" : ""}</span></div>
+    <div class="row" style="margin-top:6px"><div><div class="lbl">Forward</div><div class="big">${n(tc.forward_w)}<small> W</small></div></div>
+    <div style="text-align:right"><div class="lbl">Reflected</div><div class="big">${n(tc.reverse_w)}<small> W · ${n((tc.reflected_fraction || 0) * 100, 1)}%</small></div></div></div>
+    ${(tc.fault_reasons || []).length ? `<div class="banner" style="margin:8px 0 0">Fault: ${esc(tc.fault_reasons.join(", "))}</div>` : ""}
+    ${(tc.warnings || []).length ? `<div class="note" style="margin-top:6px">${esc(tc.warnings.join(" · "))}</div>` : ""}</div>
+  <div class="g2">
+    <div class="mini"><div class="lbl">Hottest ROI</div><div class="num">${hot ? n(hot.max_c, 1) + " °C" : "–"}</div></div>
+    <div class="mini"><div class="lbl">Over-temp trip</div><div class="num">${n(lim.temperature_c_trip, 0)} °C</div></div>
+    <div class="mini"><div class="lbl">RF on time</div><div class="num">${dur(tc.rf_clock?.burn_s ?? tc.rf_clock?.run_rf_on_s)}</div></div>
+    <div class="mini"><div class="lbl">Generator temp</div><div class="num">${n(tc.temperature_c, 0)} °C</div></div>
+  </div>
+  ${tc.ramp?.running ? `<div class="pn note">Ramp running: ${n(tc.ramp.output_w)} → ${n(tc.ramp.target_w)} W (set at the desk)</div>` : ""}
+  ${tc.timer?.running ? `<div class="pn note">Timer: ${dur(tc.timer.remaining_s)} left</div>` : ""}
+  <div class="pn"><div class="row"><span class="lbl">Setpoint (limit ${n(lim.max_forward_w)} W)</span><span class="lbl">now ${n(tc.setpoint_w)} W</span></div>
+    <div class="step" style="margin-top:6px"><button class="b" data-sp="-10" ${mine ? "" : "disabled"}>−10</button><span class="num" id="spv">${sp} W</span><button class="b" data-sp="10" ${mine ? "" : "disabled"}>+10</button></div>
+    <button class="b" style="margin-top:8px" id="sp-apply" ${mine ? "" : "disabled"}>Set ${sp} W</button></div>
+  <div class="g2">
+    ${tc.rf_on ? `<button class="b" data-free="rf_off">RF off</button>` : `<button class="b hold" id="rf-on" ${mine && tc.armed && tc.state !== "fault" ? "" : "disabled"}><i></i><span>Hold for RF on</span></button>`}
+    <button class="b" id="mark" ${f.recording === "recording" ? "" : "disabled"}>Mark event</button>
+  </div>
+  ${st.deadman?.mine ? `<div class="banner info">RF was turned on from this phone. Keep this screen open: if it stops checking in for ${st.deadman.seconds} s, the suite turns RF off.</div>`
+    : !tc.armed ? `<p class="note">The generator is disarmed. Arming happens at the desk only.</p>` : ""}
+  ${flirPanel(f, rois, mine)}`;
+}
+
+function flirPanel(f, rois, mine) {
+  if (!f.up) return `<div class="pn"><b>FLIR</b> <span class="note">not running</span></div>`;
+  return `<div class="pn"><div class="row"><b>FLIR ROIs</b><span class="st"><span class="dot ${f.recording === "recording" ? "on" : f.live ? "ok" : ""}"></span>${f.recording === "recording" ? "Recording" : f.live ? "Live" : "No frames"}</span></div>
+    ${rois.length ? rois.map((r) => `<div class="row" style="margin-top:4px"><span>${esc(r.name)}</span><span class="num">${r.valid ? "max " + n(r.max_c, 1) + " · mean " + n(r.mean_c, 1) + " °C" : "–"}</span></div>`).join("") : `<div class="note">No ROIs drawn in the FLIR tool.</div>`}
+    <button class="b" style="margin-top:10px" data-rec="${f.recording === "recording" ? "stop" : "start"}" ${mine ? "" : "disabled"}>${f.recording === "recording" ? "Stop recording" : "Start recording"}</button></div>`;
+}
+
+function printerScreen() {
+  const v = st.vpi, p = v.print || {}, m = v.meteor || {}, mine = ctlMine();
+  if (!v.up) return `<div class="pn"><b>Printer isn't running</b><div class="note">Start it from the suite on the lab computer.</div></div>`;
+  const pct = p.n_steps ? Math.round(100 * p.step_index / p.n_steps) : 0, eta = printEta(p), busy = p.state === "running" || p.state === "paused";
+  const clean = m.clean && m.clean.state === "running" ? m.clean : null;
+  return `
+  ${v.estop ? `<div class="banner">The printer is in E-stop. Release it at the desk.</div>` : ""}
+  <div class="pn"><div class="row"><b class="num" style="font-size:13px">${esc(v.job?.name || "No job loaded")}</b><span class="st"><span class="dot ${p.state === "running" ? "on" : busy ? "ok" : ""}"></span>${esc(p.state || "idle")}${p.macro ? " · " + esc(p.macro) : ""}</span></div>
+    <div class="row" style="margin-top:4px"><div class="big">${p.print_layer ?? p.layer ?? 0}<small> / ${p.n_layers || v.job?.layers || 0}</small></div><span class="lbl">${eta != null ? "about " + dur(eta) + " left" : esc(p.phase || "")}</span></div>
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    ${p.reason ? `<div class="note" style="margin-top:6px">${esc(p.reason)}</div>` : ""}</div>
+  <div class="g2">
+    <button class="b pri" data-act="print_pause" ${mine && p.state === "running" ? "" : "disabled"}>Pause</button>
+    <button class="b" data-confirm="print_resume" ${mine && p.state === "paused" ? "" : "disabled"}>Resume</button>
+  </div>
+  <button class="b" data-confirm="print_abort" ${mine && busy ? "" : "disabled"}>Abort print</button>
+  <div class="pn"><div class="row"><b>Printhead</b><span class="st"><span class="dot ${m.enabled ? (m.reachable === false ? "bad" : "ok") : ""}"></span>${m.enabled ? (m.reachable === false ? "Meteor unreachable" : "Meteor ready") : "Meteor off"}</span></div>
+    <div class="row note" style="margin-top:4px"><span>${m.at_spittoon ? "Head over the spittoon" : "Head not over the spittoon"}</span><span>${m.head_temp_c != null && m.head_temp_c !== "" ? "head " + esc(m.head_temp_c) + " °C" : ""}</span></div>
+    <div class="g2" style="margin-top:8px"><div><label class="lbl" for="spitn">Spit drops</label><input id="spitn" inputmode="numeric" value="${esc(store.get("rfam-spit") || "200")}"></div>
+      <div><label class="lbl" for="cleans">Clean seconds</label><input id="cleans" inputmode="decimal" value="${esc(store.get("rfam-clean") || "5")}"></div></div>
+    <div class="g2" style="margin-top:8px"><button class="b" id="spit" ${mine && m.enabled ? "" : "disabled"}>${p.state === "running" ? "Queue spit" : "Spit"}</button>
+      ${clean ? `<button class="b" data-free="clean_cancel">Cancel clean</button>` : `<button class="b" id="clean" ${mine && m.enabled && p.state !== "running" ? "" : "disabled"}>Clean (purge)</button>`}</div>
+    ${clean ? `<div class="bar"><i style="width:${Math.min(100, 100 * clean.fired / Math.max(1, clean.total))}%"></i></div>` : ""}
+    ${m.pending_spit ? `<div class="note">Spit queued: ${esc(m.pending_spit)} drops at the next spittoon stop</div>` : ""}
+    ${(m.errors || []).map((e) => `<div class="note" style="color:var(--stop)">${esc(e.text)}</div>`).join("")}
+    <div class="note" style="margin-top:6px">The phone never moves the printhead: it spits only where the head already is, and the printer refuses unless it's over the spittoon.</div></div>
+  <div class="g2"><div class="mini"><div class="lbl">Heater</div><div class="num">${v.heater?.on ? "On" : "Off"}</div></div><div class="mini"><div class="lbl">Printer</div><div class="num">${v.armed ? "Armed" : "Disarmed"}</div></div></div>`;
+}
+
+// ------------------------------------------------------------------ frame
+function render() {
+  if (!token) return renderPair();
+  if (!st) { $("#app").innerHTML = `<div class="pair"><h1>Connecting…</h1></div>`; return; }
+  const c = st.control || {}, lost = Date.now() - lastOk > 4000;
+  const stopFor = { rig: ["all", "STOP all"], rf: ["rf", "STOP RF"], printer: ["printer", "STOP printer"] }[screen];
+  const title = { rig: "Rig", rf: "RF run", printer: "Printer" }[screen];
+  const keepY = $("main")?.scrollTop || 0;
+  $("#app").innerHTML = `<header><b>${title}</b><span class="mode ${c.mine ? "ctl" : ""}">${c.mine ? "Control · " + dur(c.remaining_s) + " left" : c.holder ? "Monitor · " + esc(c.holder) + " has control" : "Monitor"}</span></header>
+    ${lost ? `<div class="banner">Lost connection to the suite. This phone can't stop anything right now: use the physical e-stop or the generator's front panel.</div>` : ""}
+    <main>${screen === "rf" ? rfScreen() : screen === "printer" ? printerScreen() : rigScreen()}</main>
+    <button class="stop" data-stop="${stopFor[0]}">${stopFor[1]}</button>
+    <nav>${["rig", "rf", "printer"].map((k) => `<button data-go="${k}" aria-selected="${screen === k}">${{ rig: "Rig", rf: "RF", printer: "Printer" }[k]}</button>`).join("")}</nav>`;
+  $("main").scrollTop = keepY;
+  bindHold();
+}
+
+function bindHold() {
+  const b = $("#rf-on"); if (!b || b.disabled) return;
+  let t0 = 0, raf = 0;
+  const bar = b.querySelector("i"), HOLD = 1500;
+  const end = () => { cancelAnimationFrame(raf); bar.style.transform = "scaleX(0)"; t0 = 0; };
+  const tick = () => { const p = Math.min(1, (performance.now() - t0) / HOLD); bar.style.transform = `scaleX(${p})`; if (p >= 1) { end(); act("rf_on", { confirm: true }, "RF on"); } else raf = requestAnimationFrame(tick); };
+  b.addEventListener("pointerdown", (e) => { e.preventDefault(); t0 = performance.now(); paused = true; raf = requestAnimationFrame(tick); });
+  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, () => { end(); paused = false; });
+}
+let paused = false; // don't redraw under a finger holding RF on
+
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("button"); if (!el || el.disabled) return;
+  const d = el.dataset;
+  if (d.stop) return stop(d.stop);
+  if (d.go) { screen = d.go; store.set("rfam-screen", screen); return render(); }
+  if (d.free) return act(d.free);
+  if (d.act) return act(d.act, {}, "Sent");
+  if (d.confirm) return ask(d.confirm === "print_abort" ? "Abort the print?" : "Resume the print?", d.confirm === "print_abort" ? "The print stops and can't be continued from here." : "The printer starts moving again.", d.confirm === "print_abort" ? "Abort" : "Resume", () => act(d.confirm, { confirm: true }, "Sent"));
+  if (d.sp) { sp = Math.max(0, Math.min(st.tc.limits?.max_forward_w ?? 0, sp + Number(d.sp))); $("#spv").textContent = sp + " W"; $("#sp-apply").textContent = `Set ${sp} W`; return; }
+  if (el.id === "sp-apply") return act("setpoint", { watts: sp }, `Setpoint ${sp} W`);
+  if (el.id === "mark") return act("flir_mark", { name: "phone mark" }, "Marked");
+  if (d.rec === "start") return act("flir_record_start", {}, "Recording");
+  if (d.rec === "stop") return ask("Stop the FLIR recording?", "The recording is finished and saved.", "Stop recording", () => act("flir_record_stop", {}, "Recording stopped"));
+  if (el.id === "spit") {
+    const c = parseInt($("#spitn").value, 10); store.set("rfam-spit", String(c));
+    const busy = ["running", "paused"].includes(st.vpi.print?.state);
+    const go = () => act("spit", { count: c, confirm: busy }, busy && st.vpi.print.state === "running" ? "Spit queued" : "Spit sent");
+    return busy ? ask("Spit during the print?", st.vpi.print.state === "running" ? "It fires the next time the head stops over the spittoon." : "The head must be over the spittoon.", "Spit", go) : go();
+  }
+  if (el.id === "clean") {
+    const s = parseFloat($("#cleans").value); store.set("rfam-clean", String(s));
+    const paused = st.vpi.print?.state === "paused";
+    return ask(`Clean for ${s} s?`, "Spits continuously over the spittoon at the base frequency.", "Clean", () => act("clean", { duration_s: s, confirm: paused }, "Cleaning"));
+  }
+});
+
+// Alerts on this screen when something finishes or trips (and a system notification on HTTPS).
+function changes(a, b) {
+  const out = [];
+  if (a.tc?.rf_on && !b.tc?.rf_on) out.push("RF turned off" + ((b.tc.fault_reasons || []).length ? ": " + b.tc.fault_reasons.join(", ") : ""));
+  if (a.tc?.state !== "fault" && b.tc?.state === "fault") out.push("RF generator tripped");
+  if (a.vpi?.print?.state === "running" && b.vpi?.print?.state && !["running", "paused"].includes(b.vpi.print.state)) out.push("Print " + b.vpi.print.state);
+  if (a.control?.mine && !b.control?.mine) out.push("Control time ended: back to monitor mode");
+  return out;
+}
+function alertUser(msgs) {
+  if (!msgs.length) return;
+  toast(msgs.join(". "), 9000);
+  try { navigator.vibrate?.([200, 100, 200]); } catch {}
+  if (document.hidden && "Notification" in window && Notification.permission === "granted") new Notification("RFAM rig", { body: msgs.join(". ") });
+}
+
+async function poll() {
+  if (!token) return;
+  try {
+    const v = await call("GET", "/api/state");
+    if (prev) alertUser(changes(prev, v));
+    prev = v; st = v; lastOk = Date.now();
+    keepAwake(!!v.deadman?.mine);
+  } catch {}
+  if (!paused && !sheet && !document.activeElement?.matches?.("input")) render();
+}
+async function keepAwake(on) {
+  try {
+    if (on && !wake && "wakeLock" in navigator) wake = await navigator.wakeLock.request("screen");
+    if (!on && wake) { await wake.release(); wake = null; }
+  } catch {}
+}
+function start() {
+  render(); poll();
+  if (!window.__t) window.__t = setInterval(poll, 1500);
+  if (window.isSecureContext && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  if (window.isSecureContext && "Notification" in window && Notification.permission === "default") document.addEventListener("click", () => Notification.requestPermission().catch(() => {}), { once: true });
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { wake = null; poll(); } });
+start();
+}
+</script>
+</body>
+</html>

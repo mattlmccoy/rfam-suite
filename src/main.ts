@@ -8,6 +8,7 @@ import { api } from "./api.ts";
 import type { Build, BuildStepId, Check, CheckStatus, Overview, ToolView, UpdateInfo } from "./types.ts";
 import { iconSvg } from "./icons.ts";
 import { renderBuilds } from "./builds.ts";
+import { mountPhone } from "./phone.ts";
 import { buttonsFor, dotClass, groupBySteps, stateLabel, updateAllCandidates, type Action } from "./view.ts";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -20,7 +21,7 @@ let suiteUpdate: Update | null = null;
 let installFix: string | null = null; // set when macOS runs the app from a temporary copy
 let selected: string | null = null; // the tool shown under the row
 const progress = new Map<string, string>(); // last install line per tool
-let tab: "tools" | "builds" | "health" | "settings" = "tools";
+let tab: "tools" | "builds" | "phone" | "health" | "settings" = "tools";
 let builds: Build[] = [];
 let selBuild: string | null = null;
 let openStep: BuildStepId | null = null;
@@ -52,6 +53,7 @@ function render() {
   $("#settings-tab").hidden = tab !== "settings";
   $("#health-tab").hidden = tab !== "health";
   $("#builds-tab").hidden = tab !== "builds";
+  $("#phone-tab").hidden = tab !== "phone";
   document.querySelectorAll<HTMLButtonElement>(".tab").forEach((b) =>
     b.setAttribute("aria-selected", String(b.dataset.tab === tab)),
   );
@@ -719,6 +721,7 @@ document.addEventListener("click", async (ev) => {
     if (tab === "settings") renderSettings();
     if (tab === "health") (health ? renderHealth() : runHealth());
     if (tab === "builds") await loadBuilds();
+    if (tab === "phone") phone.show();
   } else if (el.dataset.build) {
     selBuild = el.dataset.build;
     openStep = null;
@@ -774,6 +777,8 @@ document.addEventListener("click", async (ev) => {
 });
 
 $("#check").addEventListener("click", checkAll);
+
+const phone = mountPhone($("#phone-tab"), () => tab === "phone", toast);
 
 document.addEventListener("keydown", (ev) => {
   const app = (ev.target as HTMLElement).closest<HTMLElement>("[data-sel]");

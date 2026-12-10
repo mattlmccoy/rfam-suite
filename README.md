@@ -29,6 +29,7 @@ It is free to build and free to install. It runs on macOS (Apple silicon and Int
 - [Installing the suite](docs/install.md), including the one-time macOS and Windows prompts.
 - [Releasing a tool](docs/releasing-a-tool.md): tag a version and the suite offers it.
 - [The tool manifest](docs/manifest.md): `rfam-tool.json`, which tells the suite how to run a tool.
+- [Phone companion](docs/phone.md): watch and STOP the rig from a phone, and run it with a control grant.
 
 ## Developing
 

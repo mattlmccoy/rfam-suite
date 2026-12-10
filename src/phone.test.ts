@@ -1,0 +1,35 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { renderPhone, ago, mmss, type PhoneStatus, type PhoneSettings } from "./phone.ts";
+
+const set: PhoneSettings = { enabled: true, port: 8790, any_network: false, deadman_s: 15, ntfy: null };
+const base: PhoneStatus = {
+  enabled: true, listening: true, port: 8790, error: null, urls: ["http://10.0.0.5:8790/"],
+  devices: [{ id: "a1", name: "Matt <iPhone>", paired_at: "2026-12-10 00:10", last_seen_s: 3 }],
+  grant: null, pairing: null, deadman: null, deadman_s: 15,
+};
+
+test("lists phones escaped, with a control button", () => {
+  const h = renderPhone(base, set, 30);
+  assert.match(h, /Matt &lt;iPhone&gt;/);
+  assert.match(h, /Give control for 30 min/);
+  assert.match(h, /connected now/);
+});
+
+test("shows who has control and the countdown", () => {
+  const h = renderPhone({ ...base, grant: { device: "a1", name: "Matt", remaining_s: 605 } }, set, 30);
+  assert.match(h, /Control · 10:05 left/);
+  assert.match(h, /End control/);
+});
+
+test("off: says nothing listens and hides pairing", () => {
+  const h = renderPhone({ ...base, listening: false, enabled: false }, { ...set, enabled: false }, 30);
+  assert.match(h, /Nothing listens/);
+  assert.doesNotMatch(h, /Pair a phone/);
+});
+
+test("time helpers", () => {
+  assert.equal(mmss(65), "1:05");
+  assert.equal(ago(null), "not seen since the suite started");
+  assert.equal(ago(300), "5 min ago");
+});

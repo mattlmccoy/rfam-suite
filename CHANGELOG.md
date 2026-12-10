@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.16
+
+- New Phone tab: a phone companion for runs. Turn it on, click "Pair a phone" and scan the code; the phone opens a small web app (no app store, works on iPhone and Android) with three screens: Rig, RF run (power, reflected, trip status, FLIR ROI temperatures) and Printer (layer, ETA, printhead spit and clean). Off by default; nothing listens on the network until it's turned on.
+- A paired phone starts in monitor mode: it can watch and STOP (the same e-stops as the desktop buttons). Give one phone control at the desk for 10 to 120 minutes to let it turn RF on (only when the generator is already armed at the desk, with a press-and-hold), set power inside the generator's limit, pause, resume or abort a print, spit, clean, and start or stop a FLIR recording.
+- RF dead-man: if the phone that turned RF on stops checking in for 15 s (adjustable), the suite turns RF off. Only lab-network addresses are accepted unless you allow any network. Every phone action is logged in the companion log with the phone's name. Optional short alerts through the free ntfy app.
+
 ## 0.1.15
 
 - Builds tab: the hand-off button now passes the file itself. "Send to Slicer" opens RFAM Slicer with the linked STL, job file, PDF or image already loaded (a PDF or image opens on the RIP page), and "Send to printer" opens the Printer console with the linked job selected. This needs RFAM Slicer 0.1.2 and Printer 0.38.2; with older versions, and for the other tools, the path is still copied to paste in.

@@ -44,6 +44,20 @@ pub struct Settings {
     pub stop_on_close: Option<bool>,
     #[serde(default)]
     pub tools: BTreeMap<String, ToolSettings>,
+    /// Phone companion: serve the phone web app on the lab network. Missing = off.
+    #[serde(default)]
+    pub companion_enabled: Option<bool>,
+    #[serde(default)]
+    pub companion_port: Option<u16>,
+    /// Accept phones from any network, not only lab-network addresses. Missing = no.
+    #[serde(default)]
+    pub companion_any_network: Option<bool>,
+    /// Seconds a phone that turned RF on may go silent before RF is turned off.
+    #[serde(default)]
+    pub companion_deadman_s: Option<u64>,
+    /// Optional ntfy topic URL for short alerts (print done, RF tripped).
+    #[serde(default)]
+    pub companion_ntfy: Option<String>,
 }
 
 impl Settings {
