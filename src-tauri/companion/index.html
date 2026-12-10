@@ -42,13 +42,14 @@ button, input { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mono, .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .top { background: var(--top-bg); backdrop-filter: blur(8px); border-bottom: 1px solid var(--hair); padding: calc(8px + env(safe-area-inset-top)) 16px 8px; display: grid; gap: 8px; }
-.top-r { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.top-r { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.top-r .pill { margin-left: auto; }
+.back { all: unset; cursor: pointer; height: 32px; padding: 0 10px 0 6px; margin-left: -6px; display: inline-flex; align-items: center; border-radius: 6px; color: var(--accent); font-size: 15px; }
+.back:active { background: var(--raised); }
+.chev { color: var(--muted); font-size: 20px; line-height: 1; }
 .logo { font-weight: 500; font-size: 16px; white-space: nowrap; }
 .pill { font: 12px var(--font-mono); height: 24px; display: inline-flex; align-items: center; padding: 0 10px; border-radius: 6px; border: 1px solid var(--hair-2); color: var(--fg-2); white-space: nowrap; }
 .pill.ctl { border-color: var(--accent-line); color: var(--accent); }
-.tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 2px; border-radius: 8px; background: var(--raised); border: 1px solid var(--hair); }
-.tab { all: unset; cursor: pointer; height: 32px; display: flex; align-items: center; justify-content: center; border-radius: 6px; color: var(--fg-2); }
-.tab[aria-selected="true"] { color: var(--fg); background: var(--card); box-shadow: var(--hi), var(--lift); }
 main { flex: 1; overflow-y: auto; padding: 12px 16px; display: grid; gap: 8px; align-content: start; }
 .banner { margin: 8px 16px 0; padding: 10px 12px; border-radius: 10px; font-size: 13px; background: var(--card); border: 1px solid var(--stop); }
 .note-box { padding: 10px 12px; border-radius: 10px; font-size: 13px; background: var(--card); border: 1px solid var(--accent-line); color: var(--fg); }
@@ -205,8 +206,8 @@ function hottest(st) {
   const all = rois.length ? rois : tcR;
   return all.length ? all.reduce((a, b) => (b.max_c > a.max_c ? b : a)) : null;
 }
-const head = (id, name, dot, word, right = "") =>
-  `<div class="tool-h">${iconSvg(id)}<div><b>${esc(name)}</b><span class="st"><span class="dot ${dot}"></span>${word}</span></div><small>${right}</small></div>`;
+const head = (id, name, dot, word, right = "", chev = false) =>
+  `<div class="tool-h">${iconSvg(id)}<div><b>${esc(name)}</b><span class="st"><span class="dot ${dot}"></span>${word}</span></div><small>${right}${chev ? ' <span class="chev">›</span>' : ""}</small></div>`;
 const kv = (pairs) => `<dl class="kv">${pairs.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 
 // ------------------------------------------------------------------ screens
@@ -215,11 +216,12 @@ function rigScreen() {
   const jobs = (st.jobs || []).filter((j) => !["tc", "vpi", "flir"].includes(j.id));
   const rec = f.recording === "recording";
   return `
-  <button class="tool" data-go="rf">${head("tc", "RF generator", cls, esc(word) + (tc.rf_on ? " · " + n(tc.forward_w) + " W" : ""), tc.rf_on ? dur(tc.rf_clock?.burn_s) : "")}</button>
-  <button class="tool" data-go="rf">${head("flir", "FLIR", f.up ? (rec ? "attn" : "on") : "off", f.up ? (rec ? "Recording" : "Live") + (hot ? " · max " + n(hot.max_c, 1) + " °C" : "") : "Not running", rec ? "REC" : "")}</button>
-  <button class="tool" data-go="printer">${head("vpi", "Printer", !v.up ? "off" : v.estop ? "bad" : busyPrint(p) ? "attn" : "on", !v.up ? "Not running" : v.estop ? "E-stop" : esc(p.state || "idle") + (v.job?.name ? " · " + esc(v.job.name) : ""), p.n_layers ? (p.print_layer ?? p.layer) + "/" + p.n_layers : "")}</button>
+  <button class="tool" data-go="rf">${head("tc", "RF generator", cls, esc(word) + (tc.rf_on ? " · " + n(tc.forward_w) + " W" : ""), tc.rf_on ? dur(tc.rf_clock?.burn_s) : "", true)}</button>
+  <button class="tool" data-go="rf">${head("flir", "FLIR", f.up ? (rec ? "attn" : "on") : "off", f.up ? (rec ? "Recording" : "Live") + (hot ? " · max " + n(hot.max_c, 1) + " °C" : "") : "Not running", rec ? "REC" : "", true)}</button>
+  <button class="tool" data-go="printer">${head("vpi", "Printer", !v.up ? "off" : v.estop ? "bad" : busyPrint(p) ? "attn" : "on", !v.up ? "Not running" : v.estop ? "E-stop" : esc(p.state || "idle") + (v.job?.name ? " · " + esc(v.job.name) : ""), p.n_layers ? (p.print_layer ?? p.layer) + "/" + p.n_layers : "", true)}</button>
+  ${jobs.length ? `<p class="note" style="margin-top:8px">Other running tools</p>` : ""}
   ${jobs.map((j) => `<div class="tool">${head(j.id, j.name, j.busy.length ? "attn" : "on", j.busy.length ? esc(j.busy.join(", ")) : "idle")}</div>`).join("")}
-  ${ctlMine() ? "" : `<p class="note">Monitor mode: STOP always works. To control the rig from this phone, give it control in the suite's Phone tab.</p>`}`;
+  ${ctlMine() ? "" : `<p class="note">Monitor mode: readouts and STOP only. Control is granted from the suite's Phone tab.</p>`}`;
 }
 const busyPrint = (p) => p.state === "running";
 
@@ -232,20 +234,20 @@ function rfScreen() {
   <div class="tool">${head("tc", "RF generator", cls, esc(word), tc.frequency_hz ? n(tc.frequency_hz / 1e6, 2) + " MHz" : "")}
     <div class="read"><div><div class="lbl">Forward</div><div class="big">${n(tc.forward_w)}<small> W</small></div></div>
       <div style="text-align:right"><div class="lbl">Reflected</div><div class="big">${n(tc.reverse_w)}<small> W · ${n((tc.reflected_fraction || 0) * 100, 1)}%</small></div></div></div>
-    ${(tc.fault_reasons || []).length ? `<div class="fault">Fault: ${esc(tc.fault_reasons.join(", "))}. Clear it at the desk.</div>` : ""}
+    ${(tc.fault_reasons || []).length ? `<div class="fault">Fault: ${esc(tc.fault_reasons.join(", "))}. Clear fault at the desk.</div>` : ""}
     ${(tc.warnings || []).length ? `<p class="note">${esc(tc.warnings.join(" · "))}</p>` : ""}
-    ${kv([["Hottest ROI", hot ? n(hot.max_c, 1) + " °C" : "–"], ["Over-temp trip", n(lim.temperature_c_trip, 0) + " °C"], ["RF on time", dur(tc.rf_clock?.burn_s ?? tc.rf_clock?.run_rf_on_s)], ["Generator", n(tc.temperature_c, 0) + " °C"]])}
+    ${kv([["ROI max", hot ? n(hot.max_c, 1) + " °C" : "–"], ["Over-temp trip", n(lim.temperature_c_trip, 0) + " °C"], ["RF on time", dur(tc.rf_clock?.burn_s ?? tc.rf_clock?.run_rf_on_s)], ["Generator temp", n(tc.temperature_c, 0) + " °C"]])}
     ${tc.ramp?.running ? `<p class="note">Ramp running: ${n(tc.ramp.output_w)} → ${n(tc.ramp.target_w)} W</p>` : ""}
     ${tc.timer?.running ? `<p class="note">Timer: ${dur(tc.timer.remaining_s)} left</p>` : ""}
   </div>
-  <div class="tool"><div class="read"><span class="lbl">Setpoint, limit ${n(lim.max_forward_w)} W</span><span class="lbl">now ${n(tc.setpoint_w)} W</span></div>
+  <div class="tool"><div class="read"><span class="lbl">Setpoint (max forward ${n(lim.max_forward_w)} W)</span><span class="lbl">now ${n(tc.setpoint_w)} W</span></div>
     <div class="step"><button class="btn" data-sp="-10" ${mine ? "" : "disabled"}>−10</button><span class="num" id="spv">${sp} W</span><button class="btn" data-sp="10" ${mine ? "" : "disabled"}>+10</button></div>
     <button class="btn primary" id="sp-apply" ${mine ? "" : "disabled"}>Set ${sp} W</button>
     <div class="row">${tc.rf_on ? `<button class="btn" data-free="rf_off">RF off</button>` : `<button class="btn accent hold" id="rf-on" ${mine && tc.armed && tc.state !== "fault" ? "" : "disabled"}><i></i><span>Hold for RF on</span></button>`}
       <button class="btn" id="mark" ${f.recording === "recording" ? "" : "disabled"}>Mark event</button></div>
-    ${!tc.armed ? `<p class="note">Disarmed. Arming happens at the desk only.</p>` : ""}
+    ${!tc.armed ? `<p class="note">Disarmed. Arm at the desk; arming is not available from the phone.</p>` : ""}
   </div>
-  ${st.deadman?.mine ? `<div class="note-box">RF was turned on from this phone. Keep this screen open: if it stops checking in for ${st.deadman.seconds} s, the suite turns RF off.</div>` : ""}
+  ${st.deadman?.mine ? `<div class="note-box">Dead-man active: RF was enabled from this phone. RF disables if this phone misses heartbeats for ${st.deadman.seconds} s, so keep this screen open.</div>` : ""}
   ${flirPanel(f, mine)}`;
 }
 
@@ -263,8 +265,8 @@ function printerScreen() {
   const pct = p.n_steps ? Math.round(100 * p.step_index / p.n_steps) : 0, eta = printEta(p), busy = p.state === "running" || p.state === "paused";
   const clean = m.clean && m.clean.state === "running" ? m.clean : null;
   return `
-  ${v.estop ? `<div class="tool"><div class="fault">The printer is in E-stop. Release it at the desk.</div></div>` : ""}
-  <div class="tool">${head("vpi", v.job?.name || "No job loaded", p.state === "running" ? "attn" : "on", esc(p.state || "idle") + (p.macro ? " · " + esc(p.macro) : ""), eta != null ? "about " + dur(eta) + " left" : "")}
+  ${v.estop ? `<div class="tool"><div class="fault">Printer in E-stop. Release at the desk.</div></div>` : ""}
+  <div class="tool">${head("vpi", v.job?.name || "No job loaded", p.state === "running" ? "attn" : "on", esc(p.state || "idle") + (p.macro ? " · " + esc(p.macro) : ""), eta != null ? "ETA " + dur(eta) : "")}
     <div class="read"><div class="big">${p.print_layer ?? p.layer ?? 0}<small> / ${p.n_layers || v.job?.layers || 0} layers</small></div><span class="lbl">${esc(p.phase || "")}</span></div>
     <div class="bar"><i style="width:${pct}%"></i></div>
     ${p.reason ? `<p class="note">${esc(p.reason)}</p>` : ""}
@@ -274,9 +276,9 @@ function printerScreen() {
     ${kv([["Heater", v.heater?.on ? "on" : "off"], ["Printer", v.armed ? "armed" : "disarmed"]])}
   </div>
   <div class="tool">${head("vpi", "Printhead", m.enabled ? (m.reachable === false ? "bad" : clean ? "attn" : "on") : "off", m.enabled ? (m.reachable === false ? "Meteor unreachable" : clean ? "Cleaning" : "Meteor ready") : "Meteor off", m.head_temp_c != null && m.head_temp_c !== "" ? esc(m.head_temp_c) + " °C" : "")}
-    <p class="note">${m.at_spittoon ? "Head is over the spittoon." : "Head is not over the spittoon."} The phone never moves the printhead; the printer refuses to spit or clean anywhere else.</p>
-    <div class="row"><label class="field">Spit drops<input id="spitn" inputmode="numeric" value="${esc(store.get("rfam-spit") || "200")}"></label>
-      <label class="field">Clean seconds<input id="cleans" inputmode="decimal" value="${esc(store.get("rfam-clean") || "5")}"></label></div>
+    <p class="note">${m.at_spittoon ? "Printhead at spittoon." : "Printhead not at spittoon."} No axis motion from the phone; spit and clean are interlocked to the spittoon position.</p>
+    <div class="row"><label class="field">Spit count (drops)<input id="spitn" inputmode="numeric" value="${esc(store.get("rfam-spit") || "200")}"></label>
+      <label class="field">Clean duration (s)<input id="cleans" inputmode="decimal" value="${esc(store.get("rfam-clean") || "5")}"></label></div>
     <div class="row"><button class="btn" id="spit" ${mine && m.enabled ? "" : "disabled"}>${p.state === "running" ? "Queue spit" : "Spit"}</button>
       ${clean ? `<button class="btn" data-free="clean_cancel">Cancel clean</button>` : `<button class="btn" id="clean" ${mine && m.enabled && p.state !== "running" ? "" : "disabled"}>Clean</button>`}</div>
     ${clean ? `<div class="bar"><i style="width:${Math.min(100, 100 * clean.fired / Math.max(1, clean.total))}%"></i></div>` : ""}
@@ -292,10 +294,10 @@ function render() {
   const c = st.control || {}, lost = Date.now() - lastOk > 4000;
   const stopFor = { rig: ["all", "STOP all"], rf: ["rf", "STOP RF"], printer: ["printer", "STOP printer"] }[screen];
   const keepY = $("main")?.scrollTop || 0;
-  $("#app").innerHTML = `<header class="top"><div class="top-r"><span class="logo">RFAM rig</span>
-      <span class="pill ${c.mine ? "ctl" : ""}">${c.mine ? "Control · " + dur(c.remaining_s) : c.holder ? "Monitor · " + esc(c.holder) + " has control" : "Monitor"}</span></div>
-    <nav class="tabs" role="tablist">${["rig", "rf", "printer"].map((k) => `<button class="tab" role="tab" data-go="${k}" aria-selected="${screen === k}">${{ rig: "Rig", rf: "RF run", printer: "Printer" }[k]}</button>`).join("")}</nav></header>
-    ${lost ? `<div class="banner">Lost connection to the suite. This phone can't stop anything right now: use the physical e-stop or the generator's front panel.</div>` : ""}
+  const title = { rig: "RFAM rig", rf: "RF run", printer: "Printer" }[screen];
+  $("#app").innerHTML = `<header class="top"><div class="top-r">${screen === "rig" ? `<span class="logo">${title}</span>` : `<button class="back" data-go="rig" aria-label="Back to the rig">‹ Rig</button><span class="logo">${title}</span>`}
+      <span class="pill ${c.mine ? "ctl" : ""}">${c.mine ? "Control · " + dur(c.remaining_s) : c.holder ? "Monitor · " + esc(c.holder) + " has control" : "Monitor"}</span></div></header>
+    ${lost ? `<div class="banner">Link to the suite lost. Phone STOP is unavailable: use the hardware e-stop or the generator front panel.</div>` : ""}
     <main>${screen === "rf" ? rfScreen() : screen === "printer" ? printerScreen() : rigScreen()}</main>
     <div class="stopbar"><button class="stop" data-stop="${stopFor[0]}">${stopFor[1]}</button></div>`;
   $("main").scrollTop = keepY;
@@ -319,22 +321,22 @@ document.addEventListener("click", (e) => {
   if (d.go) { screen = d.go; store.set("rfam-screen", screen); return render(); }
   if (d.free) return act(d.free);
   if (d.act) return act(d.act, {}, "Sent");
-  if (d.confirm) return ask(d.confirm === "print_abort" ? "Abort the print?" : "Resume the print?", d.confirm === "print_abort" ? "The print stops and can't be continued from here." : "The printer starts moving again.", d.confirm === "print_abort" ? "Abort" : "Resume", () => act(d.confirm, { confirm: true }, "Sent"));
+  if (d.confirm) return ask(d.confirm === "print_abort" ? "Abort print?" : "Resume print?", d.confirm === "print_abort" ? "The job ends and cannot be resumed." : "Axis motion resumes.", d.confirm === "print_abort" ? "Abort" : "Resume", () => act(d.confirm, { confirm: true }, "Sent"));
   if (d.sp) { sp = Math.max(0, Math.min(st.tc.limits?.max_forward_w ?? 0, sp + Number(d.sp))); $("#spv").textContent = sp + " W"; $("#sp-apply").textContent = `Set ${sp} W`; return; }
   if (el.id === "sp-apply") return act("setpoint", { watts: sp }, `Setpoint ${sp} W`);
   if (el.id === "mark") return act("flir_mark", { name: "phone mark" }, "Marked");
   if (d.rec === "start") return act("flir_record_start", {}, "Recording");
-  if (d.rec === "stop") return ask("Stop the FLIR recording?", "The recording is finished and saved.", "Stop recording", () => act("flir_record_stop", {}, "Recording stopped"));
+  if (d.rec === "stop") return ask("Stop FLIR recording?", "The recording is finalized and saved.", "Stop recording", () => act("flir_record_stop", {}, "Recording stopped"));
   if (el.id === "spit") {
     const c = parseInt($("#spitn").value, 10); store.set("rfam-spit", String(c));
     const state = st.vpi.print?.state, busy = state === "running" || state === "paused";
     const go = () => act("spit", { count: c, confirm: busy }, state === "running" ? "Spit queued" : "Spit sent");
-    return busy ? ask("Spit during the print?", state === "running" ? "It fires the next time the head stops over the spittoon." : "The head must be over the spittoon.", "Spit", go) : go();
+    return busy ? ask("Spit during the print?", state === "running" ? "Queued; fires at the next spittoon stop." : "Printhead must be at the spittoon.", "Spit", go) : go();
   }
   if (el.id === "clean") {
     const s = parseFloat($("#cleans").value); store.set("rfam-clean", String(s));
     const paused = st.vpi.print?.state === "paused";
-    return ask(`Clean for ${s} s?`, "Spits continuously over the spittoon at the base frequency.", "Clean", () => act("clean", { duration_s: s, confirm: paused }, "Cleaning"));
+    return ask(`Clean ${s} s?`, `Continuous spit at the spittoon, base tickle frequency ${n(st.vpi.meteor?.base_freq_hz)} Hz.`, "Clean", () => act("clean", { duration_s: s, confirm: paused }, "Cleaning"));
   }
 });
 
@@ -344,7 +346,7 @@ function changes(a, b) {
   if (a.tc?.rf_on && !b.tc?.rf_on) out.push("RF turned off" + ((b.tc.fault_reasons || []).length ? ": " + b.tc.fault_reasons.join(", ") : ""));
   if (a.tc?.state !== "fault" && b.tc?.state === "fault") out.push("RF generator tripped");
   if (a.vpi?.print?.state === "running" && b.vpi?.print?.state && !["running", "paused"].includes(b.vpi.print.state)) out.push("Print " + b.vpi.print.state);
-  if (a.control?.mine && !b.control?.mine) out.push("Control time ended: back to monitor mode");
+  if (a.control?.mine && !b.control?.mine) out.push("Control grant expired: monitor mode");
   return out;
 }
 function alertUser(msgs) {

@@ -43,7 +43,7 @@ export function renderPhone(st: PhoneStatus, set: PhoneSettings, minutes: number
     .join("");
   return `<div class="settings phone">
     <h1>Phone</h1>
-    <p class="ph-lede">Watch the RF generator, printer and FLIR from a phone on the lab network, and STOP them from anywhere in the lab. The phone has no setup screens: runs are set up in each tool's own window, and the phone only follows and steps in during a run.</p>
+    <p class="ph-lede">Phone companion on the lab network: live readouts and STOP for the RF generator, printer and FLIR, plus run controls for one phone with a control grant. No setup functions: arming, limits, ramps, ROIs and jobs stay in each tool's own window.</p>
     <label class="radio"><input type="checkbox" id="ph-on" ${set.enabled ? "checked" : ""}> Serve the phone app on this computer
       <small>${
         st.error
@@ -54,7 +54,7 @@ export function renderPhone(st: PhoneStatus, set: PhoneSettings, minutes: number
       }</small></label>
     ${
       st.listening
-        ? `<div class="field"><span>Phones<small>A paired phone can watch and STOP. Only a phone given control can turn RF on, change the setpoint, pause, spit, clean or record, and only until its time runs out.</small></span>
+        ? `<div class="field"><span>Phones<small>Paired phones get readouts and STOP. Only the phone with the control grant can enable RF, change the setpoint, pause, spit, clean or record, until the grant expires.</small></span>
       ${devs || `<p class="ph-none">No phones paired yet.</p>`}
       <span class="row"><button class="btn" data-ph="pair">Pair a phone</button>
         <label class="ph-min">Control time <select id="ph-min">${[10, 30, 60, 120].map((m) => `<option ${m === minutes ? "selected" : ""}>${m}</option>`).join("")}</select> min</label></span></div>
@@ -65,12 +65,12 @@ export function renderPhone(st: PhoneStatus, set: PhoneSettings, minutes: number
           <small>Works once, for ${mmss(st.pairing.remaining_s)} more.</small><br><button class="btn quiet" data-ph="cancel-pair">Cancel</button></div></div>`
         : ""
     }
-    ${st.deadman ? `<p class="ph-warn">RF was turned on from ${esc(st.deadman)}. If that phone stops checking in for ${st.deadman_s} s, the suite turns RF off.</p>` : ""}`
+    ${st.deadman ? `<p class="ph-warn">Dead-man active: RF was enabled from ${esc(st.deadman)}. RF disables if that phone misses heartbeats for ${st.deadman_s} s.</p>` : ""}`
         : ""
     }
     <details class="ph-more"><summary>Safety and network</summary>
-      <p>The phone's STOP calls the same e-stop as the desktop buttons. It depends on Wi-Fi, so the physical e-stop and the generator's front panel stay the stops to rely on. The tools' own limits, interlocks and protection apply to every phone request; the phone never arms the generator, moves an axis, or edits limits.</p>
-      <label class="field"><span>RF dead-man<small>Seconds a phone that turned RF on may go quiet (locked, closed, out of Wi-Fi) before RF is turned off. 5 to 120.</small></span>
+      <p>Phone STOP calls the same e-stop endpoints as the desktop buttons. It depends on Wi-Fi, so the hardware e-stop and the generator front panel remain the primary stops. Every phone request passes through the tools' own limits, interlocks and protection; the phone cannot arm the generator, command axis motion or edit limits.</p>
+      <label class="field"><span>RF dead-man<small>Heartbeat timeout for RF enabled from a phone: RF disables after this many seconds without a heartbeat (screen lock, app closed, Wi-Fi loss). 5 to 120 s.</small></span>
         <span class="row"><input id="ph-dm" type="number" min="5" max="120" value="${set.deadman_s}"></span></label>
       <label class="field"><span>Port<small>Default ${8790}.</small></span><span class="row"><input id="ph-port" type="number" min="1024" max="65535" value="${set.port}"></span></label>
       <label class="radio"><input type="checkbox" id="ph-any" ${set.any_network ? "checked" : ""}> Accept phones from any network
