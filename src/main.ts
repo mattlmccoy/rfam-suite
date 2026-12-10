@@ -220,7 +220,17 @@ async function renderSettings() {
     </fieldset>
     <label class="field"><span>Dropbox release folder<small>Optional. Only for tools published to a shared Dropbox folder instead of GitHub.</small></span>
       <span class="row"><input id="dropbox" value="${esc(s.dropbox_release_dir ?? "")}" spellcheck="false"><button class="btn quiet" id="pick-dropbox">Choose…</button></span></label>
-    <label class="field"><span>GitHub token<small>Only for private repositories (HEATR and the RFAM Slicer). A free fine-grained token with read access to Contents is enough. ${s.github_token_set ? "A token is saved." : "None saved."}</small></span>
+    <div class="field"><span>Private tools<small>HEATR and the RFAM Slicer come from private repositories. ${
+      s.lab_key_path
+        ? `Using the lab key <span class="mono">${esc(s.lab_key_path)}</span>.`
+        : s.github_token_set
+          ? "Using a token typed in on this computer."
+          : "No access yet: the suite looks for the lab key (<span class=\"mono\">RFAM Suite lab key.json</span>) in the lab's shared Dropbox folder when it starts. If it isn't found, pick it here."
+    }</small></span>
+      <span class="row"><button class="btn" id="use-labkey">Use lab key file…</button>${
+        s.github_token_set ? `<button class="btn quiet" id="make-labkey">Save a lab key for the lab…</button>` : ""
+      }</span></div>
+    <label class="field"><span>Or paste a GitHub token<small>A fine-grained token with Contents: Read-only on heatr and rfam-slicer. ${s.github_token_set ? "A token is saved." : "None saved."}</small></span>
       <span class="row"><input id="token" type="password" placeholder="${s.github_token_set ? "•••••••• (leave empty to keep)" : "github_pat_…"}" autocomplete="off"></span></label>
     <label class="radio"><input type="checkbox" id="stop-on-close" ${s.stop_on_close ? "checked" : ""}> Stop a tool when its window is closed <small>After 15 seconds, and never while it is printing, recording, sintering or running a job.</small></label>
     <fieldset class="field"><span>Open tools in<small>${
@@ -243,6 +253,29 @@ async function renderSettings() {
       applyTheme();
     }),
   );
+  $("#use-labkey").onclick = async () => {
+    const p = await pickPath({ directory: false });
+    if (typeof p !== "string") return;
+    try {
+      await api.useLabKey(p);
+      toast("Lab key added. Check for updates to see HEATR and the RFAM Slicer.");
+    } catch (e) {
+      toast(String(e), 12000);
+    }
+    renderSettings();
+  };
+  const mk = document.querySelector<HTMLButtonElement>("#make-labkey");
+  if (mk)
+    mk.onclick = async () => {
+      const d = await pickPath({ directory: true });
+      if (typeof d !== "string") return;
+      try {
+        const f = await api.makeLabKey(d);
+        toast(`Saved ${f}. Lab computers that have this Dropbox folder pick it up on their next start. Keep it inside the lab's shared folder.`, 15000);
+      } catch (e) {
+        toast(String(e), 12000);
+      }
+    };
   $("#pick-dropbox").onclick = async () => {
     const p = await pickPath({ directory: true });
     if (typeof p === "string") ($("#dropbox") as HTMLInputElement).value = p;

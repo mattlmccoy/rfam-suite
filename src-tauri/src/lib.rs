@@ -4,12 +4,14 @@ mod appwin;
 mod busy;
 mod external;
 mod install;
+mod labkey;
 mod model;
 mod paths;
 mod runner;
 mod settings;
 mod sources;
 
+use std::path::{Path, PathBuf};
 use model::{Catalog, Kind, Setting, StepDef, Tool};
 use parking_lot::Mutex;
 use runner::{RunState, Supervisor};
@@ -451,6 +453,7 @@ fn log_path(id: String) -> String {
 #[derive(Serialize, Deserialize)]
 struct SuiteSettingsView {
     github_token_set: bool,
+    lab_key_path: Option<String>,
     dropbox_release_dir: Option<String>,
     window_mode: &'static str,
     browser_path: Option<String>,
@@ -465,6 +468,7 @@ fn suite_settings(state: tauri::State<'_, AppState>) -> SuiteSettingsView {
     let s = state.settings.lock();
     SuiteSettingsView {
         github_token_set: s.github_token.as_deref().map(|t| !t.is_empty()).unwrap_or(false),
+        lab_key_path: s.lab_key_path.clone(),
         dropbox_release_dir: s.dropbox_release_dir.clone(),
         window_mode: appwin::mode(s.window_mode.as_deref()),
         browser_path: s.browser_path.clone(),
@@ -493,9 +497,57 @@ fn save_suite_settings(
     s.browser_path = browser_path.filter(|p| !p.trim().is_empty());
     if let Some(t) = github_token {
         s.github_token = if t.trim().is_empty() { None } else { Some(t.trim().to_string()) };
+        s.lab_key_path = None; // typed in by hand from now on
     }
     s.dropbox_release_dir = dropbox_release_dir.filter(|d| !d.trim().is_empty());
     s.save().map_err(err)
+}
+
+/// A suite with no token looks for the lab key; one whose token came from a key file re-reads it.
+fn refresh_lab_key(app: &AppState) {
+    let (has_token, from) = {
+        let s = app.settings.lock();
+        (s.github_token.as_deref().map(|t| !t.is_empty()).unwrap_or(false), s.lab_key_path.clone())
+    };
+    let path = match (has_token, from) {
+        (true, Some(p)) => PathBuf::from(p),
+        (true, None) => return, // a token typed in by hand: leave it alone
+        (false, _) => match labkey::find() {
+            Some(p) => p,
+            None => return,
+        },
+    };
+    if let Ok(t) = labkey::read(&path) {
+        let mut s = app.settings.lock();
+        if s.github_token.as_deref() != Some(t.as_str()) || s.lab_key_path.is_none() {
+            s.github_token = Some(t);
+            s.lab_key_path = Some(path.to_string_lossy().into_owned());
+            let _ = s.save();
+        }
+    }
+}
+
+/// Use a lab key file the person picked.
+#[tauri::command]
+fn use_lab_key(state: tauri::State<'_, AppState>, path: String) -> Result<(), String> {
+    let t = labkey::read(Path::new(&path)).map_err(err)?;
+    let mut s = state.settings.lock();
+    s.github_token = Some(t);
+    s.lab_key_path = Some(path);
+    s.save().map_err(err)
+}
+
+/// Save the current token as a lab key file in `dir` (for the lab's shared Dropbox folder).
+#[tauri::command]
+fn make_lab_key(state: tauri::State<'_, AppState>, dir: String) -> Result<String, String> {
+    let t = state
+        .settings
+        .lock()
+        .github_token
+        .clone()
+        .filter(|t| !t.is_empty())
+        .ok_or_else(|| "Save a GitHub token first.".to_string())?;
+    labkey::write(Path::new(&dir), &t).map(|p| p.display().to_string()).map_err(err)
 }
 
 #[tauri::command]
@@ -614,6 +666,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(app.clone())
         .setup(move |a| {
+            // Private tools: pick up (or refresh) the lab key from the shared Dropbox.
+            {
+                let app = app.clone();
+                std::thread::spawn(move || refresh_lab_key(&app));
+            }
             // Watch the tools: restart a tool that exits on its own, tell the UI what changed.
             let handle = a.handle().clone();
             let app = app.clone();
@@ -653,7 +710,9 @@ pub fn run() {
             save_suite_settings,
             save_tool_settings,
             tool_settings,
-            check_prereqs
+            check_prereqs,
+            use_lab_key,
+            make_lab_key
         ])
         .build(tauri::generate_context!())
         .expect("error while building RFAM Suite")

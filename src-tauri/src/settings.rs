@@ -26,6 +26,9 @@ pub struct Settings {
     /// Optional GitHub token (read-only, fine-grained) for private repos such as heatr.
     #[serde(default)]
     pub github_token: Option<String>,
+    /// The lab key file the token came from, if any (re-read on start so a new token reaches everyone).
+    #[serde(default)]
+    pub lab_key_path: Option<String>,
     /// The private release folder in Dropbox (holds rfam-slicer/ and friends).
     #[serde(default)]
     pub dropbox_release_dir: Option<String>,
