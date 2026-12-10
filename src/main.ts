@@ -106,7 +106,7 @@ function tile(t: ToolView): string {
 }
 
 /** Tile names short enough for one line; the panel shows the full name. */
-const SHORT: Record<string, string> = { tc: "RF generator", ids: "Ink (IDS)", nanovna: "NanoVNA" };
+const SHORT: Record<string, string> = { tc: "RF generator", ids: "Ink (IDS)", nanovna: "NanoVNA", voxelbench: "VoxelBench" };
 
 const launchLabel = (l: string) => (l === "Open" || l === "Start" ? "Launch" : l === "Open in browser" ? "Launch" : l);
 

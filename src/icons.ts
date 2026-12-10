@@ -44,6 +44,12 @@ export const ICONS: Record<string, Icon> = {
     glyph: `<rect x="3" y="7" width="18" height="12" rx="2"/><circle cx="12" cy="13" r="3.5"/><path d="M8 7l1.5-2.5h5L16 7"/><path d="M17.5 10h.5"/>`,
   },
   // A Smith-chart circle: network analyser.
+  // A part inside the CT gantry ring, with the beam across it.
+  voxelbench: {
+    color: "#9fb4ff",
+    light: "#4a5fd0",
+    glyph: `<circle cx="12" cy="12" r="9"/><path d="M9 10l3-1.5 3 1.5v4l-3 1.5-3-1.5z"/><path d="M9 10l3 1.5 3-1.5M12 11.5v4"/><path d="M3 12h3M18 12h3" stroke-dasharray="1 1.5"/>`,
+  },
   nanovna: {
     color: "#68c4ff",
     light: "#1784c7",

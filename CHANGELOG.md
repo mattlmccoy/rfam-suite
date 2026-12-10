@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.9
+
+- VoxelBench (CT) joins the launcher in a new Measure step after RF sinter. It opens in its own Chrome or Edge window and reads scan folders from disk; scans are never uploaded.
+
 ## 0.1.8
 
 - The RFAM Slicer installs from its private GitHub release, with its bundled HEATR (Python 3.12) and stager (Python 3.14) environments set up automatically, and a MetPrint hot folder setting.
