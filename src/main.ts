@@ -119,13 +119,13 @@ function tile(t: ToolView): string {
     <span class="app-ic">${iconSvg(t.id, t.name, 76)}${hasUpdate ? `<span class="badge" title="Update available">↑</span>` : ""}</span>
     <span class="app-name">${esc(SHORT[t.id] ?? t.name)}</span>
     <span class="app-st"><span class="dot ${dotClass(t)}"></span>${esc(prog ?? label)}</span>
-    ${(t.state === "running" || t.state === "external") && !t.working ? `<button class="app-stop" data-act="stop" data-id="${t.id}" title="Stop ${esc(t.name)}" aria-label="Stop ${esc(t.name)}"><svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><rect x="2" y="2" width="8" height="8" rx="1.5" fill="currentColor"/></svg></button>` : ""}
+    ${t.kind === "operator" && (t.state === "running" || t.state === "external") && !t.working ? `<button class="app-stop" data-act="stop" data-id="${t.id}" title="Stop ${esc(t.name)}" aria-label="Stop ${esc(t.name)}"><svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><rect x="2" y="2" width="8" height="8" rx="1.5" fill="currentColor"/></svg></button>` : ""}
     ${main ? `<button class="btn ${main.primary ? "primary" : ""} app-go" data-act="${main.action}" data-id="${t.id}" ${main.disabled ? "disabled" : ""}>${esc(launchLabel(main.label))}</button>` : `<span class="app-go muted">Not for this computer</span>`}
   </div>`;
 }
 
 /** Tile names short enough for one line; the panel shows the full name. */
-const SHORT: Record<string, string> = { tc: "RF generator", ids: "Ink (IDS)", nanovna: "NanoVNA", voxelbench: "VoxelBench" };
+const SHORT: Record<string, string> = { rip: "RIP (PDF)", tc: "RF generator", ids: "Ink (IDS)", nanovna: "NanoVNA", voxelbench: "VoxelBench" };
 
 const launchLabel = (l: string) => (l === "Open" || l === "Start" ? "Launch" : l === "Open in browser" ? "Launch" : l);
 
@@ -136,7 +136,7 @@ function panel(t: ToolView): string {
     .map((b) => `<button class="btn ${b.primary ? "primary" : ""} ${b.quiet ? "quiet" : ""} ${b.action === "update" ? "accent" : ""}"
       data-act="${b.action}" data-id="${t.id}" ${b.disabled ? "disabled" : ""}>${esc(launchLabel(b.label))}</button>`)
     .join("");
-  const version = t.kind === "link" ? "Web app" : t.current ? `Version ${t.current}` : "Not installed";
+  const version = t.kind === "link" ? "Web app" : t.kind === "page" ? (t.current ? `Part of RFAM Slicer ${t.current}` : "Comes with RFAM Slicer") : t.current ? `Version ${t.current}` : "Not installed";
   const prog = progress.get(t.id);
   return `<section class="panel">
     <div class="panel-h">

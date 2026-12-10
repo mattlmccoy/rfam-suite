@@ -14,6 +14,9 @@ pub enum Kind {
     Operator,
     /// A hosted web page the suite only links to (nothing to install or update).
     Link,
+    /// Another page of an installed operator (`page_of`), at path `url` on its server: its own
+    /// tile, the same install, version and process.
+    Page,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -161,6 +164,9 @@ pub struct Tool {
     pub note: Option<String>,
     #[serde(default)]
     pub url: Option<String>,
+    /// Kind::Page: the operator whose server serves this page.
+    #[serde(default)]
+    pub page_of: Option<String>,
     #[serde(default)]
     pub platforms: Vec<String>,
     #[serde(default)]
@@ -250,6 +256,11 @@ mod tests {
             match t.kind {
                 Kind::Operator => assert!(t.run.is_some(), "{} needs run", t.id),
                 Kind::Link => assert!(t.url.is_some(), "{} needs url", t.id),
+                Kind::Page => {
+                    let parent = c.tools.iter().find(|p| Some(&p.id) == t.page_of.as_ref());
+                    assert!(parent.map(|p| p.kind == Kind::Operator).unwrap_or(false), "{} needs page_of an operator", t.id);
+                    assert!(t.url.as_deref().map(|u| u.starts_with('/')).unwrap_or(false), "{} needs a /path url", t.id);
+                }
             }
         }
     }

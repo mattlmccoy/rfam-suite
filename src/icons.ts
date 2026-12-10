@@ -19,6 +19,12 @@ export const ICONS: Record<string, Icon> = {
     light: "#7344d4",
     glyph: `<path d="M12 4 20 8l-8 4-8-4z"/><path d="m4 12 8 4 8-4"/><path d="m4 16 8 4 8-4"/>`,
   },
+  // A page turned into dots: the RIP (PDF or image to printer layers).
+  rip: {
+    color: "#e08cd6",
+    light: "#a8379b",
+    glyph: `<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/><path d="M9 11.5h.01M12 11.5h.01M15 11.5h.01M9 14.5h.01M12 14.5h.01M15 14.5h.01M9 17.5h.01M12 17.5h.01"/>`,
+  },
   // A drop: ink delivery.
   ids: {
     color: "#4c8dff",

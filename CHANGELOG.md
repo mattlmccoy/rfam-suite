@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.16
+
+- One obvious place for each job. The RIP (PDF or image to printer layers) has its own tile next to RFAM Slicer. It comes with the slicer (same install, version and Hot Folder), and Launch starts the slicer if needed and opens the RIP in its own window.
+- Clearer tile descriptions: RFAM Slicer is the one place to turn an STL into a print job; HEATR is for simulation studies; the RIP is for PDFs and images made elsewhere.
+- Builds tab buttons now say what they do: "Open in Slicer" and "Open job in Printer". Putting a job in the Hot Folder stays the slicer's (or the RIP's) "Send to Hot Folder".
+
 ## 0.1.15
 
 - Builds tab: the hand-off button now passes the file itself. "Send to Slicer" opens RFAM Slicer with the linked STL, job file, PDF or image already loaded (a PDF or image opens on the RIP page), and "Send to printer" opens the Printer console with the linked job selected. This needs RFAM Slicer 0.1.2 and Printer 0.38.2; with older versions, and for the other tools, the path is still copied to paste in.

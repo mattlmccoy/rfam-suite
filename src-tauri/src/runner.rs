@@ -131,7 +131,7 @@ impl Supervisor {
     }
 
     pub fn state(&self, tool: &Tool, settings: &Settings) -> RunState {
-        if tool.kind == Kind::Link {
+        if tool.kind != Kind::Operator {
             return RunState::Stopped;
         }
         if install::active_root(&tool.id, settings).is_none() {
