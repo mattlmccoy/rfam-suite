@@ -40,6 +40,20 @@ pub struct EnvSetup {
     /// Requirements file (relative to the install): `uv venv` + `uv pip install -r` it.
     #[serde(default)]
     pub requirements: Option<String>,
+    /// More environments a tool runs helpers in (the slicer's bundled HEATR and stager).
+    /// Each is created only when its requirements file is in the release.
+    #[serde(default)]
+    pub extra_envs: Vec<ExtraEnv>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ExtraEnv {
+    /// Folder for the environment, relative to the install (e.g. "vendor/envs/heatr").
+    pub dir: String,
+    /// Python version for `uv` to provide.
+    pub python: String,
+    /// Requirements file, relative to the install.
+    pub requirements: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

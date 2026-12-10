@@ -298,6 +298,20 @@ pub fn prepare_env(tool: &Tool, root: &Path, log: Log) -> Result<()> {
             .arg(root.join(req));
         run_logged(&mut cmd, log)?;
     }
+    for env in &tool.setup.extra_envs {
+        let req = root.join(&env.requirements);
+        if !req.is_file() {
+            continue;
+        }
+        let venv = root.join(&env.dir);
+        log(&format!("Setting up {} (Python {})...", env.dir, env.python));
+        let mut cmd = Command::new(&uv);
+        cmd.arg("venv").arg(&venv).arg("--python").arg(&env.python);
+        run_logged(&mut cmd, log)?;
+        let mut cmd = Command::new(&uv);
+        cmd.arg("pip").arg("install").arg("--python").arg(venv_python(&venv)).arg("-r").arg(&req);
+        run_logged(&mut cmd, log)?;
+    }
     Ok(())
 }
 
