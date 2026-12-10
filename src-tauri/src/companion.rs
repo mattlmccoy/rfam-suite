@@ -29,6 +29,12 @@ const INDEX_HTML: &str = include_str!("../companion/index.html");
 const MANIFEST: &str = include_str!("../companion/manifest.webmanifest");
 const SW_JS: &str = include_str!("../companion/sw.js");
 const ICON_SVG: &str = include_str!("../companion/icon.svg");
+/// Shown to a phone outside the lab-network ranges, so it gets an explanation instead of raw JSON.
+const REFUSED_HTML: &str = r#"<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>RFAM rig</title>
+<body style="font:15px/1.5 -apple-system,system-ui,sans-serif;background:#1c1d1f;color:#e6e6e6;padding:24px;max-width:28em">
+<h2 style="font-size:18px">Address not on the lab network</h2>
+<p>The suite refused this phone's address (<code>{ip}</code>) because it is outside the lab-network ranges.</p>
+<p>At the computer: RFAM Suite, Phone tab, Safety and network, turn on <b>Accept phones from any network</b>, then reload this page.</p></body>"#;
 
 pub const DEFAULT_PORT: u16 = 8790;
 pub const DEFAULT_DEADMAN_S: u64 = 15;
@@ -80,6 +86,8 @@ struct Inner {
     ports: HashMap<String, u16>,
     jobs: Value,
     tc_fault: bool,
+    /// Last phone address turned away as "not the lab network", and when.
+    refused: Option<(IpAddr, Instant)>,
 }
 
 /// What the suite's Phone tab shows.
@@ -95,6 +103,8 @@ pub struct Status {
     pub pairing: Option<PairView>,
     pub deadman: Option<String>,
     pub deadman_s: u64,
+    /// A phone address turned away as "not the lab network" in the last 10 minutes.
+    pub refused: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -339,6 +349,7 @@ impl Companion {
             pairing: i.pairing.as_ref().map(|p| self.pair_view(p)),
             deadman: i.deadman.as_ref().map(|d| names.get(d).cloned().unwrap_or_default()),
             deadman_s: self.deadman_s.load(Ordering::SeqCst),
+            refused: i.refused.filter(|(_, t)| t.elapsed() < Duration::from_secs(600)).map(|(ip, _)| ip.to_string()),
         }
     }
 
@@ -604,7 +615,13 @@ impl Companion {
         let method = req.method().as_str().to_uppercase();
         if !ok_net {
             log(&format!("refused {method} {url} from {remote:?} (not the lab network)"));
-            return respond(req, 403, "application/json", json!({"error": "not from the lab network"}).to_string());
+            if let Some(ip) = remote {
+                self.inner.lock().refused = Some((ip, Instant::now()));
+            }
+            if url.starts_with("/api/") {
+                return respond(req, 403, "application/json", json!({"error": "not from the lab network: turn on Accept phones from any network in the suite (Phone tab)"}).to_string());
+            }
+            return respond(req, 403, "text/html; charset=utf-8", REFUSED_HTML.replace("{ip}", &remote.map(|i| i.to_string()).unwrap_or_default()));
         }
         let page = |name: &str| -> Option<(&'static str, &'static str)> {
             match name {

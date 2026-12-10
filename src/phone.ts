@@ -12,6 +12,14 @@ export interface PhoneStatus {
   pairing: { code: string; url: string; qr_svg: string; remaining_s: number } | null;
   deadman: string | null;
   deadman_s: number;
+  /** A phone address turned away as "not the lab network" in the last 10 minutes. */
+  refused?: string | null;
+}
+/** Windows Firewall inbound block rules for the suite program (Windows only). */
+export interface PhoneFirewall {
+  applies: boolean;
+  blocking: string[];
+  error: string | null;
 }
 export interface PhoneSettings {
   enabled: boolean;
@@ -29,7 +37,7 @@ export const ago = (s: number | null) =>
 export const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 /** The Phone tab's HTML. Pure, so it can be tested without the app. */
-export function renderPhone(st: PhoneStatus, set: PhoneSettings, minutes: number): string {
+export function renderPhone(st: PhoneStatus, set: PhoneSettings, minutes: number, fw: PhoneFirewall | null = null, fixing = false): string {
   const devs = st.devices
     .map((d) => {
       const has = st.grant?.device === d.id;
@@ -53,6 +61,19 @@ export function renderPhone(st: PhoneStatus, set: PhoneSettings, minutes: number
             : "Off. Nothing listens on the network while it is off."
       }</small></label>
     ${
+      st.listening && fw?.blocking.length
+        ? `<div class="ph-warn"><b>Windows Firewall blocks phones.</b> It has inbound block rules for the suite (${fw.blocking.map(esc).join(", ")}), usually left by a cancelled "Allow access?" prompt. A block rule overrides every allow rule.
+          <span class="row"><button class="btn accent" data-ph="fw-fix" ${fixing ? "disabled" : ""}>${fixing ? "Waiting for administrator approval…" : "Allow the suite through Windows Firewall"}</button></span>
+          <small>Disables those block rules (kept, not deleted) and adds an inbound allow rule for the suite. Windows asks for administrator approval.</small></div>`
+        : ""
+    }
+    ${
+      st.listening && st.refused && !set.any_network
+        ? `<div class="ph-warn"><b>Refused a phone at <span class="mono">${esc(st.refused)}</span>.</b> That address is outside the lab-network ranges (this computer's campus block differs from the Wi-Fi block).
+          <span class="row"><button class="btn" data-ph="any-on">Accept phones from any network</button></span></div>`
+        : ""
+    }
+    ${
       st.listening
         ? `<div class="field"><span>Phones<small>Paired phones get readouts and STOP. Only the phone with the control grant can enable RF, change the setpoint, pause, spit, clean or record, until the grant expires.</small></span>
       ${devs || `<p class="ph-none">No phones paired yet.</p>`}
@@ -74,7 +95,7 @@ export function renderPhone(st: PhoneStatus, set: PhoneSettings, minutes: number
         <span class="row"><input id="ph-dm" type="number" min="5" max="120" value="${set.deadman_s}"></span></label>
       <label class="field"><span>Port<small>Default ${8790}.</small></span><span class="row"><input id="ph-port" type="number" min="1024" max="65535" value="${set.port}"></span></label>
       <label class="radio"><input type="checkbox" id="ph-any" ${set.any_network ? "checked" : ""}> Accept phones from any network
-        <small>Off: only lab-network addresses (private ranges, Tailscale, and this computer's own campus block). Leave off unless a phone is refused.</small></label>
+        <small>Off: only lab-network addresses (private ranges, Tailscale, and this computer's own campus block). Turn on when the computer is wired and phones use campus Wi-Fi in a different address block. Saves when ticked.</small></label>
       <label class="field"><span>Alerts to the ntfy app (optional)<small>A topic URL such as https://ntfy.sh/a-long-random-name. Sends only short alerts like "Printer is done" or "RF generator tripped". Install the free ntfy app on the phone and subscribe to the same topic.</small></span>
         <span class="row"><input id="ph-ntfy" value="${esc(set.ntfy ?? "")}" spellcheck="false" placeholder="https://ntfy.sh/…"></span></label>
       <span class="row"><button class="btn" data-ph="save">Save</button></span>
@@ -91,23 +112,35 @@ export const phoneApi = {
   grant: (device: string, minutes: number) => invoke<void>("companion_grant", { device, minutes }),
   endGrant: () => invoke<void>("companion_end_grant"),
   forget: (device: string) => invoke<void>("companion_forget", { device }),
+  firewall: () => invoke<PhoneFirewall>("companion_firewall"),
+  firewallFix: () => invoke<PhoneFirewall>("companion_firewall_fix"),
 };
 
 /** Wire the tab: draws into `el` every 2 s while `visible()` is true. */
 export function mountPhone(el: HTMLElement, visible: () => boolean, toast: (m: string, ms?: number) => void) {
   let minutes = 30;
   let timer = 0;
+  let fw: PhoneFirewall | null = null;
+  let fixing = false;
+  // PowerShell takes a second or two: check when the tab opens and when the server comes on, not every redraw.
+  const checkFirewall = () =>
+    phoneApi
+      .firewall()
+      .then((f) => (fw = f))
+      .catch(() => (fw = null))
+      .finally(draw);
   const draw = async () => {
     if (!visible()) return;
     const [st, set] = await Promise.all([phoneApi.status(), phoneApi.settings()]);
     // Don't redraw over a half-typed setting.
     if (el.contains(document.activeElement) && (document.activeElement as HTMLElement).matches("input,select")) return;
     const open = el.querySelector<HTMLDetailsElement>(".ph-more")?.open;
-    el.innerHTML = renderPhone(st, set, minutes);
+    el.innerHTML = renderPhone(st, set, minutes, fw, fixing);
     if (open) el.querySelector<HTMLDetailsElement>(".ph-more")!.open = true;
   };
   const show = () => {
     draw();
+    checkFirewall();
     clearInterval(timer);
     timer = window.setInterval(() => (visible() ? draw() : clearInterval(timer)), 2000);
   };
@@ -125,9 +158,11 @@ export function mountPhone(el: HTMLElement, visible: () => boolean, toast: (m: s
   el.addEventListener("change", async (ev) => {
     const t = ev.target as HTMLElement;
     if (t.id === "ph-min") minutes = Number((t as HTMLSelectElement).value);
-    if (t.id === "ph-on") {
+    // Checkboxes save at once; otherwise the next redraw would show the saved (old) value again.
+    if (t.id === "ph-on" || t.id === "ph-any") {
       await phoneApi.save(await settingsFromForm()).catch((e) => toast(String(e), 9000));
       (t as HTMLInputElement).blur();
+      if (t.id === "ph-on") checkFirewall();
     }
     draw();
   });
@@ -142,6 +177,22 @@ export function mountPhone(el: HTMLElement, visible: () => boolean, toast: (m: s
     if (d.ph === "end") run(phoneApi.endGrant(), "Phone control ended.");
     if (d.ph === "forget") run(phoneApi.forget(d.dev!), "Phone removed. It has to pair again.");
     if (d.ph === "save") run(settingsFromForm().then(phoneApi.save), "Saved.");
+    if (d.ph === "any-on") run(phoneApi.settings().then((cur) => phoneApi.save({ ...cur, any_network: true })), "Phones from any network are accepted now.");
+    if (d.ph === "fw-fix") {
+      fixing = true;
+      draw();
+      phoneApi
+        .firewallFix()
+        .then((f) => {
+          fw = f;
+          toast(f.blocking.length ? "Some block rules are still on: see the Phone tab." : "Windows Firewall now lets phones reach the suite.", 7000);
+        })
+        .catch((e) => toast(String(e), 9000))
+        .finally(() => {
+          fixing = false;
+          draw();
+        });
+    }
   });
   return { show };
 }

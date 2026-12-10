@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.23
+
+- Phone tab on Windows: detects Windows Firewall inbound block rules for the suite (left when Windows' "Allow access?" prompt is cancelled; a block rule overrides every allow rule, so phones time out) and offers **Allow the suite through Windows Firewall**. With administrator approval it disables those rules (kept, not deleted) and adds an inbound allow rule for the suite program.
+- **Accept phones from any network** saves when ticked. Before, it only saved with the Save button, and the tab's redraw put the box back to the saved value.
+- When the suite turns away a phone address outside the lab-network ranges (for example a wired lab PC and phones on campus Wi-Fi in a different address block), the Phone tab names the address and offers to accept any network, and the phone sees an explanation instead of a JSON error.
+
 ## 0.1.22
 
 - Changelogs: each tool's panel has a **Changelog** button that shows the tool's full version history, newest first, with the installed version marked and newer versions flagged "new". Click the suite's version number (top left) for the suite's own changelog. HEATR shows its engine changelog.
