@@ -625,7 +625,10 @@ async function act2(a: string, el: HTMLElement) {
     }
     case "save":
       editing = false;
-      return guarded(id, () => saveToolSettings(id), "Saved. Restart the tool to apply.");
+      return guarded(id, async () => {
+        const ran = await saveToolSettings(id);
+        toast(ran ?? "Saved. Restart the tool to apply.", ran ? 9000 : undefined);
+      });
     case "hide":
     case "unhide": {
       const s = await api.toolSettings(id);
@@ -667,7 +670,7 @@ async function saveToolSettings(id: string) {
   const tool = ov!.tools.find((t) => t.id === id)!;
   s.data_dir = data && data !== tool.data_dir ? data : s.data_dir;
   s.dev_path = dev || null;
-  await api.saveToolSettings(id, s);
+  return api.saveToolSettings(id, s);
 }
 
 async function checkAll() {

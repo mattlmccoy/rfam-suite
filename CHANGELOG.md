@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.20
+
+- Picking a PySpin wheel in a tool's settings (FLIR studio) now installs it into the installed version right away, then asks you to restart the tool. Before, it only took effect on the next FLIR install, so a camera stayed "PySpin importable: no" on a computer that already had FLIR. A failed wheel install is now reported instead of skipped.
+
 ## 0.1.19
 
 - Phone app: no more tabs. The Rig page is home; tap the RF generator, FLIR or Printer tile to open its screen, and "‹ Rig" goes back. Tools that only report status (HEATR, the slicer) are listed under "Other running tools".
