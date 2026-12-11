@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.25
+
+- FLIR studio: starting FLIR checks that its Python can import PySpin. If it can't (for example a version installed by a suite older than 0.1.21, or an update that found no wheel), the suite runs the **Install PySpin** step first, using its kept copy of the wheel or the usual search. It tries once per installed version per session, so a computer without the wheel doesn't search on every start. The tool log records what happened.
+- Catalog: post-install steps can carry a `repair_check`, a command run in the installed version's environment before each start; when it fails, the step runs again.
+
 ## 0.1.24
 
 - FLIR studio: the PySpin search reaches the lab's SDK folder deep in Dropbox (up to 8 folders down, e.g. research/binderjet/code/sdk-4.4.0.246) and skips code and Python environment folders.

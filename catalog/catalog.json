@@ -353,7 +353,12 @@
           ],
           "optional": true,
           "when_setting": "PYSPIN_WHEEL",
-          "find": "pyspin"
+          "find": "pyspin",
+          "repair_check": [
+            "python",
+            "-c",
+            "import PySpin"
+          ]
         }
       ],
       "prereqs": [

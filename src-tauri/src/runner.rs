@@ -185,6 +185,10 @@ impl Supervisor {
             // A development checkout keeps its own results folders; only installed versions
             // are re-pointed at the data folder.
             install::ensure_data_links(tool, &root, settings)?;
+            // A version installed by an older suite (or before its file was found) gets the
+            // missing piece now, e.g. PySpin after a FLIR update.
+            let id = tool.id.clone();
+            install::repair_before_start(tool, &root, settings, &move |m| append_log(&id, m));
         }
         let data = settings.data_dir(&tool.id);
         std::fs::create_dir_all(&data)?;

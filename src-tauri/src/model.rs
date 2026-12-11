@@ -149,6 +149,11 @@ pub struct PostInstall {
     /// (see pyspin.rs) and use what is found as the setting's value.
     #[serde(default)]
     pub find: Option<String>,
+    /// Run in the installed version's environment before each start; when it fails (non-zero
+    /// exit), the step runs again first. Repairs a copy installed by an older suite, or one whose
+    /// step found nothing at install time (e.g. `python -c "import PySpin"`).
+    #[serde(default)]
+    pub repair_check: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
