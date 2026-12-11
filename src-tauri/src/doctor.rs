@@ -101,21 +101,37 @@ fn computer(s: &Settings) -> Vec<Check> {
     v
 }
 
-fn github(tools: &[Tool], s: &Settings) -> Vec<Check> {
+/// The "Lab key" row. `find` looks for a key file in the lab Dropbox (a parameter for tests).
+fn lab_key_check(lab_key_path: Option<&str>, token: Option<&str>, find: impl Fn() -> Option<std::path::PathBuf>) -> Check {
     const G: &str = "GitHub access";
-    let mut v = Vec::new();
-    let token = s.github_token.as_deref().filter(|t| !t.trim().is_empty());
-    v.push(match (&s.lab_key_path, token) {
+    match (lab_key_path, token) {
+        // The key file was moved or deleted after this computer read it: the token it held is
+        // still saved here, so say that instead of a bare "file not found".
+        (Some(p), Some(_)) if !Path::new(p).exists() => match find() {
+            Some(found) => check(G, "Lab key", Status::Warn,
+                format!("The lab key moved from {p} to {}. This computer still uses the token it read before.", found.display()),
+                Some("Restart the suite to switch to the new location.")),
+            None => check(G, "Lab key", Status::Warn,
+                format!("The lab key file is no longer at {p} (moved or deleted). This computer still uses the token it read from it, so private tools keep working until that token expires."),
+                Some("On a computer that has the token: Settings > Private tools > Save a lab key for the lab…, into the lab Dropbox.")),
+        },
         (Some(p), _) => match labkey::read(Path::new(p)) {
             Ok(_) => check(G, "Lab key", Status::Ok, format!("Using {p}."), None),
             Err(e) => check(G, "Lab key", Status::Fail, format!("{e:#}"), Some("Settings > Private tools > Use lab key file…, or ask for the lab key.")),
         },
         (None, Some(_)) => check(G, "Lab key", Status::Ok, "A token typed in on this computer is used.", None),
-        (None, None) => match labkey::find() {
+        (None, None) => match find() {
             Some(p) => check(G, "Lab key", Status::Warn, format!("Found {} but it isn't in use yet.", p.display()), Some("Restart the suite, or Settings > Private tools > Use lab key file….")),
             None => check(G, "Lab key", Status::Fail, "No token and no lab key found, so HEATR and the RFAM Slicer can't be installed.", Some("Put the lab's Dropbox folder on this computer, or Settings > Private tools > Use lab key file….")),
         },
-    });
+}
+}
+
+fn github(tools: &[Tool], s: &Settings) -> Vec<Check> {
+    const G: &str = "GitHub access";
+    let mut v = Vec::new();
+    let token = s.github_token.as_deref().filter(|t| !t.trim().is_empty());
+    v.push(lab_key_check(s.lab_key_path.as_deref(), token, labkey::find));
     let mut expiry: Option<String> = None;
     for t in tools.iter().filter(|t| t.kind == Kind::Operator) {
         let Some(repo) = &t.source.github else { continue };
@@ -221,6 +237,19 @@ mod tests {
 
     fn at(s: &str) -> chrono::DateTime<chrono::FixedOffset> {
         chrono::DateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S %z").unwrap()
+    }
+
+    #[test]
+    fn a_deleted_key_file_warns_and_says_the_saved_token_still_works() {
+        let gone = "/nowhere/RFAM Suite lab key.json";
+        let c = lab_key_check(Some(gone), Some("tok"), || None);
+        assert_eq!(c.status, Status::Warn);
+        assert!(c.detail.contains("no longer at") && c.detail.contains("still uses the token"), "{}", c.detail);
+        let moved = lab_key_check(Some(gone), Some("tok"), || Some("/dropbox/new/key.json".into()));
+        assert_eq!(moved.status, Status::Warn);
+        assert!(moved.detail.contains("moved"), "{}", moved.detail);
+        // No token at all and the file gone is still a failure.
+        assert_eq!(lab_key_check(Some(gone), None, || None).status, Status::Fail);
     }
 
     #[test]
