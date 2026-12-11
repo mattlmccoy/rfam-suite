@@ -233,6 +233,18 @@ impl Tool {
         t.kind = self.kind.clone();
         t.source = self.source.clone();
         t.pinned = self.pinned || m.pinned;
+        // A release's manifest may predate suite-side behaviour (FLIR 0.4.74 lacks both), so a
+        // step with the catalog's label keeps the catalog's wheel search and start-up repair.
+        for step in &mut t.post_install {
+            if let Some(c) = self.post_install.iter().find(|c| c.label == step.label) {
+                if step.find.is_none() {
+                    step.find = c.find.clone();
+                }
+                if step.repair_check.is_none() {
+                    step.repair_check = c.repair_check.clone();
+                }
+            }
+        }
         t
     }
 
@@ -275,6 +287,18 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_release_manifest_keeps_the_catalog_pyspin_search_and_repair() {
+        // Captured from FLIR 0.4.74's release: its "Install PySpin" step has no `find` or
+        // `repair_check`, so the suite never looked for the wheel nor repaired it on start.
+        let m: Tool = serde_json::from_str(include_str!("../testdata/flir-0.4.74-rfam-tool.json")).unwrap();
+        let cat = builtin_catalog().tools.into_iter().find(|t| t.id == "flir").unwrap();
+        let t = cat.with_installed_manifest(&m);
+        let step = t.post_install.iter().find(|s| s.label == "Install PySpin").unwrap();
+        assert_eq!(step.find.as_deref(), Some("pyspin"));
+        assert!(step.repair_check.is_some());
     }
 
     #[test]

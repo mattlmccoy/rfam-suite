@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.26
+
+- FLIR studio: PySpin is found and repaired for FLIR versions whose own `rfam-tool.json` lists the **Install PySpin** step without the wheel search or start-up check (FLIR 0.4.72 to 0.4.74). A release's step keeps the catalog's `find` and `repair_check` when it has none, so updating FLIR no longer loses PySpin.
+
 ## 0.1.25
 
 - FLIR studio: starting FLIR checks that its Python can import PySpin. If it can't (for example a version installed by a suite older than 0.1.21, or an update that found no wheel), the suite runs the **Install PySpin** step first, using its kept copy of the wheel or the usual search. It tries once per installed version per session, so a computer without the wheel doesn't search on every start. The tool log records what happened.
