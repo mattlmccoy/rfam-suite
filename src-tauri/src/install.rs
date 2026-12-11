@@ -428,7 +428,8 @@ pub fn run_setting_steps(tool: &Tool, root: &Path, settings: &Settings, keys: &[
 }
 
 fn run_steps(tool: &Tool, root: &Path, settings: &Settings, pick: Pick, log: Log) -> Result<()> {
-    let uv = ensure_uv(log)?;
+    // Fetched only for a step that runs uv, so e.g. an offline repair of a plain step still runs.
+    let mut uv: Option<PathBuf> = None;
     let ts = settings.tool(&tool.id);
     // Only a step the person asked for by changing its setting must report failure.
     let only = match pick {
@@ -470,6 +471,9 @@ fn run_steps(tool: &Tool, root: &Path, settings: &Settings, pick: Pick, log: Log
                 continue;
             }
         }
+        if uv.is_none() && step.argv.iter().any(|a| a.contains("{uv}")) {
+            uv = Some(ensure_uv(log)?);
+        }
         log(&format!("{}...", step.label));
         let argv: Vec<String> = step
             .argv
@@ -478,7 +482,7 @@ fn run_steps(tool: &Tool, root: &Path, settings: &Settings, pick: Pick, log: Log
                 Some((key, path)) => a.replace(&format!("{{setting:{key}}}"), path),
                 None => a.clone(),
             })
-            .map(|a| expand(&a, tool, root, settings, Some(&uv)))
+            .map(|a| expand(&a, tool, root, settings, uv.as_deref()))
             .collect();
         let mut cmd = Command::new(resolve_program(tool, root, &argv[0]));
         cmd.args(&argv[1..]).current_dir(root);
@@ -819,9 +823,12 @@ mod repair_tests {
             },
         ];
         let s = Settings::default();
-        let log = |_: &str| {};
+        let seen = parking_lot::Mutex::new(Vec::<String>::new());
+        let log = |m: &str| seen.lock().push(m.to_string());
         repair_before_start(&t, &root, &s, &log);
-        assert_eq!(std::fs::read_to_string(root.join("ran")).unwrap().lines().count(), 1);
+        let ran = std::fs::read_to_string(root.join("ran"))
+            .unwrap_or_else(|e| panic!("step did not run ({e}); log: {:?}", seen.lock()));
+        assert_eq!(ran.lines().count(), 1);
         assert!(!root.join("other").exists(), "steps without a check never run at start");
         // Still failing: not retried in the same session (no search on every start).
         repair_before_start(&t, &root, &s, &log);
