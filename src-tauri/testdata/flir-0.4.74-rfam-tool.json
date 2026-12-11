@@ -1,0 +1,73 @@
+{
+  "$comment": "How RFAM Suite runs this version. Read from the installed release; see mattlmccoy/rfam-suite docs/manifest.md.",
+  "id": "flir",
+  "name": "FLIR studio",
+  "step": "sinter",
+  "kind": "operator",
+  "summary": "A70 live thermal view, lossless recording, playback, ROIs and exports.",
+  "setup": {
+    "python": "3.12",
+    "uv_project": "backend"
+  },
+  "run": {
+    "argv": [
+      "fri-serve",
+      "--port",
+      "{port}"
+    ],
+    "cwd": "data",
+    "port": 8000,
+    "health": "/api/health",
+    "ui": "/"
+  },
+  "settings": [
+    {
+      "key": "FRI_EXPERIMENTS_ROOT",
+      "label": "Recordings folder",
+      "env": "FRI_EXPERIMENTS_ROOT",
+      "kind": "folder",
+      "help": "Point this at your existing recordings on computers that already have them."
+    },
+    {
+      "key": "PYSPIN_WHEEL",
+      "label": "PySpin wheel",
+      "kind": "file",
+      "help": "The spinnaker_python wheel from FLIR's download. Installed into each new version. Never redistributed."
+    }
+  ],
+  "post_install": [
+    {
+      "label": "Install PySpin",
+      "argv": [
+        "{uv}",
+        "pip",
+        "install",
+        "--python",
+        "{venv_python}",
+        "{setting:PYSPIN_WHEEL}"
+      ],
+      "optional": true,
+      "when_setting": "PYSPIN_WHEEL"
+    }
+  ],
+  "prereqs": [
+    {
+      "label": "Spinnaker SDK and PySpin",
+      "check": [
+        "fri-sdk-check"
+      ],
+      "help_url": "https://www.teledynevisionsolutions.com/products/spinnaker-sdk/"
+    }
+  ],
+  "busy": [
+    {
+      "url": "/api/recording/status",
+      "path": "state",
+      "any_of": [
+        "recording",
+        "armed"
+      ],
+      "label": "a recording is running or armed"
+    }
+  ]
+}

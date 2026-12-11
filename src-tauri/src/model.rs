@@ -278,6 +278,18 @@ mod tests {
     }
 
     #[test]
+    fn a_release_manifest_keeps_the_catalog_pyspin_search_and_repair() {
+        // Captured from FLIR 0.4.74's release: its "Install PySpin" step has no `find` or
+        // `repair_check`, so the suite never looked for the wheel nor repaired it on start.
+        let m: Tool = serde_json::from_str(include_str!("../testdata/flir-0.4.74-rfam-tool.json")).unwrap();
+        let cat = builtin_catalog().tools.into_iter().find(|t| t.id == "flir").unwrap();
+        let t = cat.with_installed_manifest(&m);
+        let step = t.post_install.iter().find(|s| s.label == "Install PySpin").unwrap();
+        assert_eq!(step.find.as_deref(), Some("pyspin"));
+        assert!(step.repair_check.is_some());
+    }
+
+    #[test]
     fn heatr_is_pinned() {
         let c = builtin_catalog();
         assert!(c.tools.iter().find(|t| t.id == "heatr").unwrap().pinned);
