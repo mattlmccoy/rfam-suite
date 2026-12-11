@@ -233,6 +233,18 @@ impl Tool {
         t.kind = self.kind.clone();
         t.source = self.source.clone();
         t.pinned = self.pinned || m.pinned;
+        // A release's manifest may predate suite-side behaviour (FLIR 0.4.74 lacks both), so a
+        // step with the catalog's label keeps the catalog's wheel search and start-up repair.
+        for step in &mut t.post_install {
+            if let Some(c) = self.post_install.iter().find(|c| c.label == step.label) {
+                if step.find.is_none() {
+                    step.find = c.find.clone();
+                }
+                if step.repair_check.is_none() {
+                    step.repair_check = c.repair_check.clone();
+                }
+            }
+        }
         t
     }
 
