@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.24
+
+- FLIR studio: the PySpin search reaches the lab's SDK folder deep in Dropbox (up to 8 folders down, e.g. research/binderjet/code/sdk-4.4.0.246) and skips code and Python environment folders.
+
 ## 0.1.23
 
 - Phone tab on Windows: detects Windows Firewall inbound block rules for the suite (left when Windows' "Allow access?" prompt is cancelled; a block rule overrides every allow rule, so phones time out) and offers **Allow the suite through Windows Firewall**. With administrator approval it disables those rules (kept, not deleted) and adds an inbound allow rule for the suite program.

@@ -14,7 +14,12 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context, Result};
 
-const MAX_DIRS: usize = 4000;
+const MAX_DIRS: usize = 40_000;
+/// Folders never worth searching (code checkouts, environments, build output).
+const SKIP: &[&str] = &[
+    "node_modules", "__pycache__", "site-packages", ".venv", "venv", "target", "dist", "build",
+    "envs", "pkgs",
+];
 
 /// The wheel tag fragment this computer needs (FLIR runs Python 3.12).
 pub fn platform_tag() -> &'static str {
@@ -64,7 +69,8 @@ fn search_roots() -> Vec<(PathBuf, usize)> {
     ] {
         out.push((PathBuf::from(p), 3));
     }
-    out.extend(crate::labkey::dropbox_roots().into_iter().map(|d| (d, 5)));
+    // The lab keeps the SDK deep in a research tree (e.g. .../research/binderjet/code/sdk-4.4.0.246).
+    out.extend(crate::labkey::dropbox_roots().into_iter().map(|d| (d, 8)));
     out
 }
 
@@ -82,7 +88,7 @@ pub fn search(roots: &[(PathBuf, usize)], tag: &str) -> Option<PathBuf> {
         let mut subs = vec![];
         for e in rd.flatten() {
             let name = e.file_name().to_string_lossy().to_string();
-            if name.starts_with('.') {
+            if name.starts_with('.') || SKIP.contains(&name.as_str()) {
                 continue;
             }
             let Ok(ft) = e.file_type() else { continue };
@@ -246,6 +252,20 @@ mod tests {
         let got = resolve_in(Some(zp.to_str().unwrap()), &vendor, &[], "win_amd64", &|_| {}).unwrap().unwrap();
         assert_eq!(got, vendor.join(WHL));
         assert_eq!(std::fs::read(&got).unwrap(), b"wheel-in-zip");
+    }
+
+    #[test]
+    fn finds_the_lab_sdk_folder_deep_in_dropbox_and_skips_environments() {
+        let d = tmp("deep");
+        let sdk = d.join("GaTech Dropbox/Matthew/research-root/research/binderjet/code/sdk-4.4.0.246");
+        std::fs::create_dir_all(&sdk).unwrap();
+        let zip = "spinnaker_python-4.4.0.246-cp312-cp312-win_amd64.zip";
+        std::fs::write(sdk.join(zip), b"z").unwrap();
+        let venv = d.join("GaTech Dropbox/.venv/x");
+        std::fs::create_dir_all(&venv).unwrap();
+        std::fs::write(venv.join(WHL), b"w").unwrap();
+        let found = search(&[(d.join("GaTech Dropbox"), 8)], "win_amd64").unwrap();
+        assert_eq!(found, sdk.join(zip));
     }
 
     #[test]
