@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.27
+
+- Tools start with UTF-8 output (PYTHONUTF8, PYTHONIOENCODING). On Windows, Python wrote the tool log in the ANSI code page (cp1252), so HEATR 2.3.0 crashed at start printing the Quit button symbol (UnicodeEncodeError) and the suite kept restarting it.
+
 ## 0.1.26
 
 - Check this computer: when the lab key file this computer read has been moved or deleted, the Lab key row warns that the file is gone and that the token read from it is still in use, instead of failing with "cannot find the file specified". If a key file is elsewhere in the lab Dropbox it names it, and the suite switches to it on its next start.

@@ -48,6 +48,10 @@ pub struct Supervisor {
     crashed: Mutex<HashMap<String, String>>,
 }
 
+/// Environment every tool process gets before its own.
+pub const PYTHON_ENV: [(&str, &str); 3] =
+    [("PYTHONUNBUFFERED", "1"), ("PYTHONUTF8", "1"), ("PYTHONIOENCODING", "utf-8")];
+
 pub fn append_log(id: &str, line: &str) {
     let path = paths::log_file(id);
     if let Some(dir) = path.parent() {
@@ -224,8 +228,11 @@ impl Supervisor {
         let mut cmd = Command::new(&program);
         cmd.args(&argv[1..])
             .current_dir(&cwd)
+            // Python on Windows writes to a redirected log in the ANSI code page (cp1252), so a
+            // tool printing a symbol like "\u{23fb}" crashes at start. UTF-8 everywhere; a tool's
+            // own env (catalog run.env, settings) can still override.
+            .envs(PYTHON_ENV)
             .envs(envs)
-            .env("PYTHONUNBUFFERED", "1")
             .stdin(Stdio::null())
             .stdout(log.try_clone()?)
             .stderr(log);
@@ -361,5 +368,16 @@ impl Supervisor {
 
     pub fn clear_crash(&self, id: &str) {
         self.crashed.lock().remove(id);
+    }
+}
+
+#[cfg(test)]
+mod python_env_tests {
+    #[test]
+    fn tools_get_utf8_output_so_windows_consoles_dont_crash_them() {
+        let env: std::collections::HashMap<_, _> = super::PYTHON_ENV.into_iter().collect();
+        assert_eq!(env["PYTHONUTF8"], "1");
+        assert_eq!(env["PYTHONIOENCODING"], "utf-8");
+        assert_eq!(env["PYTHONUNBUFFERED"], "1");
     }
 }
