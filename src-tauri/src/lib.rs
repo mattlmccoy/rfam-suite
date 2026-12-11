@@ -600,6 +600,12 @@ fn refresh_lab_key(app: &AppState) {
         (s.github_token.as_deref().map(|t| !t.is_empty()).unwrap_or(false), s.lab_key_path.clone())
     };
     let path = match (has_token, from) {
+        // The remembered key file moved: follow it if it is elsewhere in the Dropbox, else keep
+        // the token already saved.
+        (true, Some(p)) if !Path::new(&p).exists() => match labkey::find() {
+            Some(found) => found,
+            None => return,
+        },
         (true, Some(p)) => PathBuf::from(p),
         (true, None) => return, // a token typed in by hand: leave it alone
         (false, _) => match labkey::find() {

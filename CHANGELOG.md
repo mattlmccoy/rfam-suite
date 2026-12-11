@@ -2,6 +2,10 @@
 
 ## 0.1.26
 
+- Check this computer: when the lab key file this computer read has been moved or deleted, the Lab key row warns that the file is gone and that the token read from it is still in use, instead of failing with "cannot find the file specified". If a key file is elsewhere in the lab Dropbox it names it, and the suite switches to it on its next start.
+
+## 0.1.26
+
 - FLIR studio: PySpin is found and repaired for FLIR versions whose own `rfam-tool.json` lists the **Install PySpin** step without the wheel search or start-up check (FLIR 0.4.72 to 0.4.74). A release's step keeps the catalog's `find` and `repair_check` when it has none, so updating FLIR no longer loses PySpin.
 
 ## 0.1.25
