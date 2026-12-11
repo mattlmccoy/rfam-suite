@@ -485,7 +485,7 @@ fn run_steps(tool: &Tool, root: &Path, settings: &Settings, pick: Pick, log: Log
             .map(|a| expand(&a, tool, root, settings, uv.as_deref()))
             .collect();
         let mut cmd = Command::new(resolve_program(tool, root, &argv[0]));
-        cmd.args(&argv[1..]).current_dir(root);
+        cmd.args(&argv[1..]).current_dir(root).envs(crate::runner::PYTHON_ENV);
         match run_logged(&mut cmd, log) {
             Ok(()) => {}
             // A step the person asked for by changing its setting must say when it fails.
