@@ -364,7 +364,52 @@ pub fn resolve_program(tool: &Tool, root: &Path, program: &str) -> PathBuf {
 }
 
 fn run_post_install(tool: &Tool, root: &Path, settings: &Settings, log: Log) -> Result<()> {
-    run_steps(tool, root, settings, None, log)
+    run_steps(tool, root, settings, Pick::All, log)
+}
+
+/// Before a start: run each step whose `repair_check` fails in this version's environment.
+/// Each step is tried at most once per installed version per suite session, so a computer
+/// without the file (e.g. no PySpin wheel) doesn't search again on every start. Never fails the
+/// start: problems are logged and the tool's own Setup page reports what is missing.
+pub fn repair_before_start(tool: &Tool, root: &Path, settings: &Settings, log: Log) {
+    static TRIED: std::sync::OnceLock<parking_lot::Mutex<std::collections::HashSet<String>>> =
+        std::sync::OnceLock::new();
+    let tried = TRIED.get_or_init(Default::default);
+    let mut labels = Vec::new();
+    for step in &tool.post_install {
+        let Some(check) = step.repair_check.as_ref().filter(|c| !c.is_empty()) else { continue };
+        let key = format!("{}|{}|{}", tool.id, root.display(), step.label);
+        if tried.lock().contains(&key) {
+            continue;
+        }
+        let argv: Vec<String> = check.iter().map(|a| expand(a, tool, root, settings, None)).collect();
+        let prog = resolve_program(tool, root, &argv[0]);
+        let ok = hide_console(Command::new(prog).args(&argv[1..]).current_dir(root))
+            .output()
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if ok {
+            continue;
+        }
+        tried.lock().insert(key);
+        labels.push(step.label.clone());
+    }
+    if labels.is_empty() {
+        return;
+    }
+    log(&format!("Repairing before start: {}", labels.join(", ")));
+    if let Err(e) = run_steps(tool, root, settings, Pick::Labels(&labels), log) {
+        log(&format!("Repair failed: {e}"));
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Pick<'a> {
+    All,
+    /// Steps whose `when_setting` is one of these keys (the person just changed them).
+    Settings(&'a [String]),
+    /// Steps by label (repair before start).
+    Labels(&'a [String]),
 }
 
 /// The post-install steps that depend on one of `keys` (a setting the person just changed), run
@@ -379,17 +424,26 @@ pub fn steps_for_settings(tool: &Tool, keys: &[String]) -> Vec<String> {
 }
 
 pub fn run_setting_steps(tool: &Tool, root: &Path, settings: &Settings, keys: &[String], log: Log) -> Result<()> {
-    run_steps(tool, root, settings, Some(keys), log)
+    run_steps(tool, root, settings, Pick::Settings(keys), log)
 }
 
-fn run_steps(tool: &Tool, root: &Path, settings: &Settings, only: Option<&[String]>, log: Log) -> Result<()> {
-    let uv = ensure_uv(log)?;
+fn run_steps(tool: &Tool, root: &Path, settings: &Settings, pick: Pick, log: Log) -> Result<()> {
+    // Fetched only for a step that runs uv, so e.g. an offline repair of a plain step still runs.
+    let mut uv: Option<PathBuf> = None;
     let ts = settings.tool(&tool.id);
+    // Only a step the person asked for by changing its setting must report failure.
+    let only = match pick {
+        Pick::Settings(keys) => Some(keys),
+        _ => None,
+    };
     for step in &tool.post_install {
-        if let Some(only) = only {
-            if !step.when_setting.as_ref().map(|k| only.contains(k)).unwrap_or(false) {
-                continue;
-            }
+        let picked = match pick {
+            Pick::All => true,
+            Pick::Settings(keys) => step.when_setting.as_ref().map(|k| keys.contains(k)).unwrap_or(false),
+            Pick::Labels(labels) => labels.contains(&step.label),
+        };
+        if !picked {
+            continue;
         }
         let mut found: Option<(String, String)> = None;
         if let Some(key) = &step.when_setting {
@@ -417,6 +471,9 @@ fn run_steps(tool: &Tool, root: &Path, settings: &Settings, only: Option<&[Strin
                 continue;
             }
         }
+        if uv.is_none() && step.argv.iter().any(|a| a.contains("{uv}")) {
+            uv = Some(ensure_uv(log)?);
+        }
         log(&format!("{}...", step.label));
         let argv: Vec<String> = step
             .argv
@@ -425,7 +482,7 @@ fn run_steps(tool: &Tool, root: &Path, settings: &Settings, only: Option<&[Strin
                 Some((key, path)) => a.replace(&format!("{{setting:{key}}}"), path),
                 None => a.clone(),
             })
-            .map(|a| expand(&a, tool, root, settings, Some(&uv)))
+            .map(|a| expand(&a, tool, root, settings, uv.as_deref()))
             .collect();
         let mut cmd = Command::new(resolve_program(tool, root, &argv[0]));
         cmd.args(&argv[1..]).current_dir(root);
@@ -726,12 +783,81 @@ mod setting_steps_tests {
         let mut t = t;
         t.post_install = vec![
             crate::model::PostInstall { label: "Install PySpin".into(), argv: vec!["x".into()], optional: true,
-                                        when_setting: Some("PYSPIN_WHEEL".into()), find: None },
+                                        when_setting: Some("PYSPIN_WHEEL".into()), find: None, repair_check: None },
             crate::model::PostInstall { label: "Always".into(), argv: vec!["y".into()], optional: false,
-                                        when_setting: None, find: None },
+                                        when_setting: None, find: None, repair_check: None },
         ];
         assert_eq!(steps_for_settings(&t, &["PYSPIN_WHEEL".into()]), vec!["Install PySpin".to_string()]);
         assert!(steps_for_settings(&t, &["FRI_EXPERIMENTS_ROOT".into()]).is_empty());
         assert!(steps_for_settings(&t, &[]).is_empty());
+    }
+}
+
+#[cfg(all(test, unix))]
+mod repair_tests {
+    use super::*;
+
+    #[test]
+    fn a_failing_check_reruns_its_step_once_per_session() {
+        let root = std::env::temp_dir().join(format!("rfam-suite-repair-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let mut t = crate::model::builtin_catalog().tools.into_iter().find(|t| t.id == "flir").unwrap();
+        t.id = format!("repair-test-{}", std::process::id());
+        t.post_install = vec![
+            crate::model::PostInstall {
+                label: "Fix".into(),
+                argv: vec!["sh".into(), "-c".into(), "echo x >> ran".into()],
+                optional: true,
+                when_setting: None,
+                find: None,
+                repair_check: Some(vec!["sh".into(), "-c".into(), "test -f ok".into()]),
+            },
+            crate::model::PostInstall {
+                label: "Other".into(),
+                argv: vec!["sh".into(), "-c".into(), "touch other".into()],
+                optional: true,
+                when_setting: None,
+                find: None,
+                repair_check: None,
+            },
+        ];
+        let s = Settings::default();
+        let seen = parking_lot::Mutex::new(Vec::<String>::new());
+        let log = |m: &str| seen.lock().push(m.to_string());
+        repair_before_start(&t, &root, &s, &log);
+        let ran = std::fs::read_to_string(root.join("ran"))
+            .unwrap_or_else(|e| panic!("step did not run ({e}); log: {:?}", seen.lock()));
+        assert_eq!(ran.lines().count(), 1);
+        assert!(!root.join("other").exists(), "steps without a check never run at start");
+        // Still failing: not retried in the same session (no search on every start).
+        repair_before_start(&t, &root, &s, &log);
+        assert_eq!(std::fs::read_to_string(root.join("ran")).unwrap().lines().count(), 1);
+    }
+
+    #[test]
+    fn a_passing_check_runs_nothing() {
+        let root = std::env::temp_dir().join(format!("rfam-suite-repair-ok-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("ok"), "").unwrap();
+        let mut t = crate::model::builtin_catalog().tools.into_iter().find(|t| t.id == "flir").unwrap();
+        t.post_install = vec![crate::model::PostInstall {
+            label: "Fix".into(),
+            argv: vec!["sh".into(), "-c".into(), "touch ran".into()],
+            optional: true,
+            when_setting: None,
+            find: None,
+            repair_check: Some(vec!["sh".into(), "-c".into(), "test -f ok".into()]),
+        }];
+        repair_before_start(&t, &root, &Settings::default(), &|_: &str| {});
+        assert!(!root.join("ran").exists());
+    }
+
+    #[test]
+    fn flir_catalog_repairs_pyspin_on_start() {
+        let t = crate::model::builtin_catalog().tools.into_iter().find(|t| t.id == "flir").unwrap();
+        let step = t.post_install.iter().find(|s| s.find.as_deref() == Some("pyspin")).unwrap();
+        assert_eq!(step.repair_check.as_deref().unwrap().join(" "), "python -c import PySpin");
     }
 }
