@@ -10,6 +10,7 @@ import { iconSvg } from "./icons.ts";
 import { renderBuilds } from "./builds.ts";
 import { renderChangelog } from "./changelog.ts";
 import { mountPhone } from "./phone.ts";
+import { barHtml, barText, bytesText, overall, parseBar, type Bar } from "./progress.ts";
 import { buttonsFor, dotClass, groupBySteps, stateLabel, updateAllCandidates, type Action } from "./view.ts";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -22,6 +23,15 @@ let suiteUpdate: Update | null = null;
 let installFix: string | null = null; // set when macOS runs the app from a temporary copy
 let selected: string | null = null; // the tool shown under the row
 const progress = new Map<string, string>(); // last install line per tool
+const bars = new Map<string, Bar>(); // last progress-bar update per tool (install / update)
+
+/** The install bar for a tool, or "" when none is running. */
+function toolBar(id: string, cls: string, withText: boolean): string {
+  const b = bars.get(id);
+  if (!b) return "";
+  const o = overall(b);
+  return barHtml(o.value, o.known, barText(b), cls) + (withText ? `<p class="pbar-t mono">${esc(barText(b))}</p>` : "");
+}
 let tab: "tools" | "builds" | "phone" | "health" | "settings" = "tools";
 let builds: Build[] = [];
 let selBuild: string | null = null;
@@ -122,6 +132,7 @@ function tile(t: ToolView): string {
     <span class="app-ic">${iconSvg(t.id, t.name, 76)}${hasUpdate ? `<span class="badge" title="Update available">↑</span>` : ""}</span>
     <span class="app-name">${esc(SHORT[t.id] ?? t.name)}</span>
     <span class="app-st"><span class="dot ${dotClass(t)}"></span>${esc(prog ?? label)}</span>
+    ${t.working ? toolBar(t.id, "tile", false) : ""}
     ${t.kind === "operator" && (t.state === "running" || t.state === "external") && !t.working ? `<button class="app-stop" data-act="stop" data-id="${t.id}" title="Stop ${esc(t.name)}" aria-label="Stop ${esc(t.name)}"><svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><rect x="2" y="2" width="8" height="8" rx="1.5" fill="currentColor"/></svg></button>` : ""}
     ${main ? `<button class="btn ${main.primary ? "primary" : ""} app-go" data-act="${main.action}" data-id="${t.id}" ${main.disabled ? "disabled" : ""}>${esc(launchLabel(main.label))}</button>` : `<span class="app-go muted">Not for this computer</span>`}
   </div>`;
@@ -151,6 +162,7 @@ function panel(t: ToolView): string {
     </div>
     ${t.note ? `<p class="note">${esc(t.note)}</p>` : ""}
     ${t.state === "crashed" && t.crash ? `<pre class="crash">${esc(t.crash)}</pre>` : ""}
+    ${t.working ? toolBar(t.id, "panel", true) : ""}
     ${t.working && prog ? `<p class="prog mono">${esc(prog)}</p>` : ""}
     ${t.kind === "operator" && t.supported ? details(t) : ""}
   </section>`;
@@ -523,6 +535,7 @@ async function guarded(id: string, fn: () => Promise<unknown>, done?: string) {
     toast(String(e), 12000);
   } finally {
     progress.delete(id);
+    bars.delete(id);
     await refresh();
   }
 }
@@ -547,6 +560,7 @@ async function installOrUpdate(id: string, version: string | null) {
     }
   } finally {
     progress.delete(id);
+    bars.delete(id);
     await refresh();
   }
 }
@@ -778,9 +792,22 @@ document.addEventListener("click", async (ev) => {
   else if (el.dataset.updateAll !== undefined) await updateAll();
   else if (el.dataset.finishInstall !== undefined) await api.finishInstall().catch((e) => toast(String(e), 12000));
   else if (el.dataset.suiteUpdate !== undefined && suiteUpdate) {
-    toast("Downloading the suite update…", 60000);
+    let done = 0, total: number | null = null;
+    const show = () => {
+      const t = $("#toast");
+      t.hidden = false;
+      clearTimeout((toast as any).h);
+      t.innerHTML = `<span>Downloading the suite update: ${esc(bytesText(done, total))}</span>` +
+        barHtml(total ? done / total : 0, total !== null, "Suite update download", "toast-bar");
+    };
+    show();
     try {
-      await suiteUpdate.downloadAndInstall();
+      await suiteUpdate.downloadAndInstall((ev) => {
+        if (ev.event === "Started") total = ev.data.contentLength ?? null;
+        else if (ev.event === "Progress") done += ev.data.chunkLength;
+        else if (ev.event === "Finished") { toast("Installing the suite update, then restarting…", 60000); return; }
+        show();
+      });
       await relaunch();
     } catch (e) {
       toast(`The suite update didn't install: ${e}`, 15000);
@@ -818,7 +845,9 @@ document.addEventListener("input", (ev) => {
 
 listen<[string, string]>("tool-progress", (e) => {
   const [id, line] = e.payload;
-  progress.set(id, line);
+  const b = parseBar(line);
+  if (b) bars.set(id, b);
+  else progress.set(id, line);
   render();
 });
 listen("tools-changed", () => refresh());

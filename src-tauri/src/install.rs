@@ -41,6 +41,35 @@ impl ToolState {
 
 pub type Log<'a> = &'a (dyn Fn(&str) + Sync);
 
+/// Marks a log line as a progress-bar update, not text: `\u{1}<stage>\u{1}<fraction 0..1, or "-" when unknown>`.
+/// The suite window draws a bar from it (src/progress.ts); lib.rs sends it on the same tool-progress event.
+pub const PROGRESS_MARK: char = '\u{1}';
+pub const STAGE_DOWNLOAD: &str = "download";
+pub const STAGE_UNPACK: &str = "unpack";
+pub const STAGE_ENV: &str = "env";
+pub const STAGE_STEPS: &str = "steps";
+
+pub fn progress_line(stage: &str, frac: Option<f64>) -> String {
+    let f = frac.map(|f| format!("{:.3}", f.clamp(0.0, 1.0))).unwrap_or_else(|| "-".into());
+    format!("{PROGRESS_MARK}{stage}{PROGRESS_MARK}{f}")
+}
+
+/// Calls `log` with a progress line only when the whole percent changes (a download reads 64 KiB at a time).
+pub struct Throttle(std::sync::Mutex<i64>);
+impl Throttle {
+    pub fn new() -> Self {
+        Throttle(std::sync::Mutex::new(-1))
+    }
+    pub fn send(&self, log: Log, stage: &str, frac: Option<f64>) {
+        let pct = frac.map(|f| (f.clamp(0.0, 1.0) * 100.0).floor() as i64).unwrap_or(-2);
+        let mut last = self.0.lock().unwrap();
+        if *last != pct {
+            *last = pct;
+            log(&progress_line(stage, frac));
+        }
+    }
+}
+
 pub fn hide_console(cmd: &mut Command) -> &mut Command {
     #[cfg(windows)]
     {
@@ -179,6 +208,11 @@ fn walk(dir: &Path) -> Vec<PathBuf> {
 /// is removed so the tool's files land directly in `dest`. Entries that would escape `dest`
 /// are refused.
 pub fn extract_zip(zip_path: &Path, dest: &Path, strip_single_root: bool) -> Result<()> {
+    extract_zip_with(zip_path, dest, strip_single_root, &|_, _| {})
+}
+
+/// extract_zip, calling `on(entries done, entries total)` as it goes.
+pub fn extract_zip_with(zip_path: &Path, dest: &Path, strip_single_root: bool, on: &dyn Fn(usize, usize)) -> Result<()> {
     let mut zip = zip::ZipArchive::new(std::fs::File::open(zip_path)?)
         .with_context(|| format!("{} is not a zip archive", zip_path.display()))?;
     let mut roots = std::collections::BTreeSet::new();
@@ -203,7 +237,9 @@ pub fn extract_zip(zip_path: &Path, dest: &Path, strip_single_root: bool) -> Res
         any_nested
     };
     std::fs::create_dir_all(dest)?;
-    for i in 0..zip.len() {
+    let total = zip.len();
+    for i in 0..total {
+        on(i, total);
         let mut f = zip.by_index(i)?;
         let rel = f.enclosed_name().unwrap();
         let rel: PathBuf = if strip { rel.components().skip(1).collect() } else { rel };
@@ -607,9 +643,13 @@ pub fn install_release(catalog_tool: &Tool, release: &Release, settings: &Settin
     let _ = std::fs::remove_dir_all(&final_dir);
 
     log(&format!("Downloading {} {}", catalog_tool.name, release.version));
-    let zip = sources::fetch(release, settings, &paths::downloads_dir())?;
+    let bar = Throttle::new();
+    let zip = sources::fetch(release, settings, &paths::downloads_dir(), &|done, total| {
+        bar.send(log, STAGE_DOWNLOAD, total.filter(|t| *t > 0).map(|t| done as f64 / t as f64));
+    })?;
     log("Unpacking");
-    let res = extract_zip(&zip, &final_dir, true);
+    let bar = Throttle::new();
+    let res = extract_zip_with(&zip, &final_dir, true, &|i, n| bar.send(log, STAGE_UNPACK, Some(i as f64 / n.max(1) as f64)));
     let _ = std::fs::remove_file(&zip);
     res?;
 
@@ -617,9 +657,15 @@ pub fn install_release(catalog_tool: &Tool, release: &Release, settings: &Settin
         Some(m) => catalog_tool.with_installed_manifest(&m),
         None => catalog_tool.clone(),
     };
+    log(&progress_line(STAGE_ENV, None));
     log("Setting up the Python environment (the first time on a computer takes a few minutes)");
     let res = prepare_env(&tool, &final_dir, log)
-        .and_then(|_| run_post_install(&tool, &final_dir, settings, log))
+        .and_then(|_| {
+            if !tool.post_install.is_empty() {
+                log(&progress_line(STAGE_STEPS, None));
+            }
+            run_post_install(&tool, &final_dir, settings, log)
+        })
         .and_then(|_| ensure_data_links(&tool, &final_dir, settings));
     if let Err(e) = res {
         let _ = std::fs::remove_dir_all(&final_dir);
@@ -859,5 +905,49 @@ mod repair_tests {
         let t = crate::model::builtin_catalog().tools.into_iter().find(|t| t.id == "flir").unwrap();
         let step = t.post_install.iter().find(|s| s.find.as_deref() == Some("pyspin")).unwrap();
         assert_eq!(step.repair_check.as_deref().unwrap().join(" "), "python -c import PySpin");
+    }
+}
+
+#[cfg(test)]
+mod progress_tests {
+    use super::*;
+
+    #[test]
+    fn progress_lines_carry_stage_and_fraction() {
+        assert_eq!(progress_line(STAGE_DOWNLOAD, Some(0.4251)), "\u{1}download\u{1}0.425");
+        assert_eq!(progress_line(STAGE_ENV, None), "\u{1}env\u{1}-");
+        assert_eq!(progress_line(STAGE_UNPACK, Some(2.0)), "\u{1}unpack\u{1}1.000");
+    }
+
+    #[test]
+    fn throttle_sends_once_per_whole_percent() {
+        let got = std::sync::Mutex::new(Vec::<String>::new());
+        let log = |l: &str| got.lock().unwrap().push(l.to_string());
+        let t = Throttle::new();
+        for i in 0..=1000 {
+            t.send(&log, STAGE_DOWNLOAD, Some(i as f64 / 1000.0));
+        }
+        assert_eq!(got.lock().unwrap().len(), 101);
+    }
+
+    #[test]
+    fn unzip_reports_every_entry() {
+        let d = std::env::temp_dir().join(format!("rfam-suite-unzip-progress-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let z = d.join("a.zip");
+        {
+            use std::io::Write;
+            let mut w = zip::ZipWriter::new(std::fs::File::create(&z).unwrap());
+            for n in ["r/a.txt", "r/b.txt", "r/c.txt"] {
+                w.start_file(n, zip::write::SimpleFileOptions::default()).unwrap();
+                w.write_all(b"x").unwrap();
+            }
+            w.finish().unwrap();
+        }
+        let seen = std::sync::Mutex::new(Vec::new());
+        extract_zip_with(&z, &d.join("out"), true, &|i, n| seen.lock().unwrap().push((i, n))).unwrap();
+        assert_eq!(*seen.lock().unwrap(), vec![(0, 3), (1, 3), (2, 3)]);
+        assert!(d.join("out/c.txt").is_file());
     }
 }

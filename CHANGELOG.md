@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.28
+
+- Progress bars for installs and updates. Installing or updating a tool shows one bar on its tile and in its panel: downloading (measured from the release's size), unpacking (file by file), then setting up the Python environment and the post-install steps (such as PySpin), which can't be measured and show a moving bar. The suite's own update shows megabytes downloaded out of the total.
+
 ## 0.1.27
 
 - Tools start with UTF-8 output (PYTHONUTF8, PYTHONIOENCODING). On Windows, Python wrote the tool log in the ANSI code page (cp1252), so HEATR 2.3.0 crashed at start printing the Quit button symbol (UnicodeEncodeError) and the suite kept restarting it.
