@@ -274,3 +274,15 @@ fieldset.field { border: 0; padding: 0; margin: 0; }
 .cl-entry p { margin: 4px 0; color: var(--fg-2); }
 .cl-tag { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: var(--raised); color: var(--muted); margin-left: 6px; }
 .cl-tag.new { color: var(--accent); border: 1px solid var(--accent-line); background: transparent; }
+
+/* Install / update progress bars (src/progress.ts). Unmeasured stages (Python environment setup) show motion. */
+.pbar { position: relative; height: 4px; border-radius: 2px; background: var(--hair-2); overflow: hidden; }
+.pbar-fill { height: 100%; background: var(--accent-fill); border-radius: 2px; transition: width 200ms var(--ease); }
+.pbar.busy::after { content: ""; position: absolute; inset: 0; width: 30%; background: var(--accent-line); border-radius: 2px;
+  animation: pbar-sweep 1.4s var(--ease) infinite; }
+@keyframes pbar-sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) { .pbar.busy::after { animation: none; transform: none; width: 100%; opacity: .35; } }
+.pbar.tile { width: 100%; margin-top: 2px; }
+.pbar.panel { height: 6px; margin-top: 4px; }
+p.pbar-t { margin: 4px 0 0; font-size: 12px; color: var(--fg-2); }
+.pbar.toast-bar { margin-top: 6px; min-width: 220px; }

@@ -224,9 +224,14 @@ fn list_dropbox(folder: &str, settings: &Settings) -> Result<Vec<Release>> {
 }
 
 /// Copy `r` into `w`, returning the SHA-256 of what passed through.
-fn copy_hashing(r: &mut dyn Read, w: &mut dyn Write) -> Result<String> {
+/// Bytes copied so far and the total when known (a progress bar's input).
+pub type OnBytes<'a> = &'a dyn Fn(u64, Option<u64>);
+
+fn copy_hashing(r: &mut dyn Read, w: &mut dyn Write, total: Option<u64>, on: OnBytes) -> Result<String> {
     let mut h = Sha256::new();
     let mut buf = vec![0u8; 1 << 16];
+    let mut done = 0u64;
+    on(0, total);
     loop {
         let n = r.read(&mut buf)?;
         if n == 0 {
@@ -234,12 +239,14 @@ fn copy_hashing(r: &mut dyn Read, w: &mut dyn Write) -> Result<String> {
         }
         h.update(&buf[..n]);
         w.write_all(&buf[..n])?;
+        done += n as u64;
+        on(done, total);
     }
     Ok(hex::encode(h.finalize()))
 }
 
 /// Download (or copy) a release archive into `dest_dir`, verifying its SHA-256 when known.
-pub fn fetch(release: &Release, settings: &Settings, dest_dir: &Path) -> Result<PathBuf> {
+pub fn fetch(release: &Release, settings: &Settings, dest_dir: &Path, on: OnBytes) -> Result<PathBuf> {
     std::fs::create_dir_all(dest_dir)?;
     let dest = dest_dir.join(format!("download-{}.zip", release.version));
     let mut file = std::fs::File::create(&dest)?;
@@ -247,17 +254,20 @@ pub fn fetch(release: &Release, settings: &Settings, dest_dir: &Path) -> Result<
     let (got, expected) = match &release.download {
         Download::GithubAsset { api_url, sha256, .. } => {
             let mut resp = gh_get(api_url, token, "application/octet-stream")?;
-            (copy_hashing(&mut resp, &mut file)?, sha256.clone())
+            let total = resp.content_length();
+            (copy_hashing(&mut resp, &mut file, total, on)?, sha256.clone())
         }
         Download::GithubZipball { url } => {
             let mut resp = gh_get(url, token, "application/vnd.github+json")?;
-            (copy_hashing(&mut resp, &mut file)?, None)
+            let total = resp.content_length();
+            (copy_hashing(&mut resp, &mut file, total, on)?, None)
         }
         Download::DropboxFile { path, sha256 } => {
             let mut src = std::fs::File::open(path).with_context(|| {
                 format!("{path} is missing. Is Dropbox still syncing it?")
             })?;
-            (copy_hashing(&mut src, &mut file)?, sha256.clone())
+            let total = src.metadata().ok().map(|m| m.len());
+            (copy_hashing(&mut src, &mut file, total, on)?, sha256.clone())
         }
     };
     file.sync_all()?;
@@ -309,11 +319,15 @@ mod tests {
         tool.source.dropbox = Some("rfam-slicer".into());
         let rels = list_releases(&tool, &s).unwrap();
         assert_eq!(rels[0].version, "0.2.0");
-        let got = fetch(&rels[1], &s, &tmp.join("dl")).unwrap();
+        let seen = std::sync::Mutex::new(Vec::new());
+        let got = fetch(&rels[1], &s, &tmp.join("dl"), &|d, t| seen.lock().unwrap().push((d, t))).unwrap();
         assert_eq!(std::fs::read(got).unwrap(), b"hello");
+        // the bar's input: starts at 0 and ends at the file's size, which a Dropbox copy knows up front
+        assert_eq!(seen.lock().unwrap().first(), Some(&(0, Some(5))));
+        assert_eq!(seen.lock().unwrap().last(), Some(&(5, Some(5))));
         // A file that changed after publishing is refused.
         std::fs::write(dir.join("a.zip"), b"tampered").unwrap();
-        assert!(fetch(&rels[1], &s, &tmp.join("dl")).is_err());
+        assert!(fetch(&rels[1], &s, &tmp.join("dl"), &|_, _| {}).is_err());
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
