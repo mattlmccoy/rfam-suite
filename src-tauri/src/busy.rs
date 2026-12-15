@@ -20,7 +20,9 @@ pub fn base_url(port: u16) -> String {
 /// True when the tool answers its health path with a success status.
 pub fn healthy(tool: &Tool) -> bool {
     let Some(run) = &tool.run else { return false };
-    let Some(c) = client(Duration::from_millis(1500)) else { return false };
+    let Some(c) = client(Duration::from_millis(1500)) else {
+        return false;
+    };
     c.get(format!("{}{}", base_url(run.port), run.health))
         .send()
         .map(|r| r.status().is_success())
@@ -74,9 +76,9 @@ fn truthy(v: &Value) -> bool {
 }
 
 pub fn check_matches(check: &BusyCheck, doc: &Value) -> bool {
-    values_at(doc, &check.path).into_iter().any(|v| {
-        (check.truthy && truthy(v)) || check.any_of.iter().any(|want| want == v)
-    })
+    values_at(doc, &check.path)
+        .into_iter()
+        .any(|v| (check.truthy && truthy(v)) || check.any_of.iter().any(|want| want == v))
 }
 
 /// Reasons the tool should not be stopped right now (empty = safe). A tool that cannot be
@@ -122,14 +124,24 @@ mod tests {
     use serde_json::json;
 
     fn chk(path: &str, any_of: Vec<Value>, truthy: bool) -> BusyCheck {
-        BusyCheck { url: "/x".into(), path: path.into(), any_of, truthy, label: "busy".into() }
+        BusyCheck {
+            url: "/x".into(),
+            path: path.into(),
+            any_of,
+            truthy,
+            label: "busy".into(),
+        }
     }
 
     #[test]
     fn printer_status_rules() {
         let idle = json!({"print": {"state": "idle", "macro": null}, "controller": {"heater": {"on": false}, "homing": false}, "recording": {"active": false}});
         let printing = json!({"print": {"state": "running", "macro": null}, "controller": {"heater": {"on": true}}});
-        let c = chk("print.state", vec![json!("running"), json!("paused")], false);
+        let c = chk(
+            "print.state",
+            vec![json!("running"), json!("paused")],
+            false,
+        );
         assert!(!check_matches(&c, &idle));
         assert!(check_matches(&c, &printing));
         let h = chk("controller.heater.on", vec![], true);

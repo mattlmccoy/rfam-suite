@@ -46,10 +46,15 @@ pub fn fix_script(exe: &str) -> String {
 /// execution policy that managed lab PCs often set.
 pub fn encode_command(script: &str) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let bytes: Vec<u8> = script.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+    let bytes: Vec<u8> = script
+        .encode_utf16()
+        .flat_map(|u| u.to_le_bytes())
+        .collect();
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for c in bytes.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        let n = (c[0] as u32) << 16
+            | (*c.get(1).unwrap_or(&0) as u32) << 8
+            | *c.get(2).unwrap_or(&0) as u32;
         for i in 0..4 {
             if i <= c.len() {
                 out.push(T[(n >> (18 - 6 * i) & 63) as usize] as char);
@@ -66,27 +71,46 @@ fn powershell(args: &[&str]) -> Result<std::process::Output, String> {
     let mut cmd = std::process::Command::new("powershell.exe");
     cmd.args(["-NoProfile", "-NonInteractive"]).args(args);
     crate::install::hide_console(&mut cmd);
-    cmd.output().map_err(|e| format!("couldn't run PowerShell: {e}"))
+    cmd.output()
+        .map_err(|e| format!("couldn't run PowerShell: {e}"))
 }
 
 #[cfg(windows)]
 fn exe() -> Result<String, String> {
-    std::env::current_exe().map(|p| p.display().to_string()).map_err(|e| e.to_string())
+    std::env::current_exe()
+        .map(|p| p.display().to_string())
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(windows)]
 pub fn check() -> Firewall {
     let run = || -> Result<Vec<String>, String> {
-        let script = format!("{} | ForEach-Object {{ $_.DisplayName }}", find_script(&exe()?));
+        let script = format!(
+            "{} | ForEach-Object {{ $_.DisplayName }}",
+            find_script(&exe()?)
+        );
         let out = powershell(&["-EncodedCommand", &encode_command(&script)])?;
         if !out.status.success() {
             return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
         }
-        Ok(String::from_utf8_lossy(&out.stdout).lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect())
+        Ok(String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(String::from)
+            .collect())
     };
     match run() {
-        Ok(blocking) => Firewall { applies: true, blocking, error: None },
-        Err(e) => Firewall { applies: true, blocking: vec![], error: Some(e) },
+        Ok(blocking) => Firewall {
+            applies: true,
+            blocking,
+            error: None,
+        },
+        Err(e) => Firewall {
+            applies: true,
+            blocking: vec![],
+            error: Some(e),
+        },
     }
 }
 

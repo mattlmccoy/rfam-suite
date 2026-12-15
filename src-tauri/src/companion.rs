@@ -187,7 +187,11 @@ pub fn lan_ok(ip: IpAddr, own: Option<IpAddr>) -> bool {
         IpAddr::V4(a) => {
             let o = a.octets();
             let same16 = matches!(own, Some(IpAddr::V4(b)) if b.octets()[..2] == o[..2]);
-            a.is_private() || a.is_loopback() || a.is_link_local() || (o[0] == 100 && (o[1] & 0xC0) == 64) || same16
+            a.is_private()
+                || a.is_loopback()
+                || a.is_link_local()
+                || (o[0] == 100 && (o[1] & 0xC0) == 64)
+                || same16
         }
         IpAddr::V6(a) => {
             let s0 = a.segments()[0];
@@ -227,7 +231,11 @@ impl Companion {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         let c = Arc::new(Companion {
-            inner: Mutex::new(Inner { devices: stored.devices, jobs: json!([]), ..Default::default() }),
+            inner: Mutex::new(Inner {
+                devices: stored.devices,
+                jobs: json!([]),
+                ..Default::default()
+            }),
             server: Mutex::new(None),
             error: Mutex::new(None),
             enabled: AtomicBool::new(false),
@@ -248,7 +256,10 @@ impl Companion {
     }
 
     fn save(&self, inner: &Inner) {
-        let bytes = serde_json::to_vec_pretty(&Stored { devices: inner.devices.clone() }).unwrap_or_default();
+        let bytes = serde_json::to_vec_pretty(&Stored {
+            devices: inner.devices.clone(),
+        })
+        .unwrap_or_default();
         let _ = paths::write_atomic(&self.store, &bytes);
         #[cfg(unix)]
         {
@@ -258,9 +269,17 @@ impl Companion {
     }
 
     /// Settings from the suite: turn the server on or off, move it, and the safety knobs.
-    pub fn configure(self: &Arc<Self>, enabled: bool, port: u16, any_network: bool, deadman_s: u64, ntfy: Option<String>) {
+    pub fn configure(
+        self: &Arc<Self>,
+        enabled: bool,
+        port: u16,
+        any_network: bool,
+        deadman_s: u64,
+        ntfy: Option<String>,
+    ) {
         self.any_network.store(any_network, Ordering::SeqCst);
-        self.deadman_s.store(deadman_s.clamp(5, 120), Ordering::SeqCst);
+        self.deadman_s
+            .store(deadman_s.clamp(5, 120), Ordering::SeqCst);
         *self.ntfy.lock() = ntfy.filter(|s| s.starts_with("https://") || s.starts_with("http://"));
         self.enabled.store(enabled, Ordering::SeqCst);
         let mut srv = self.server.lock();
@@ -288,7 +307,9 @@ impl Companion {
                 }
                 Err(e) => {
                     *self.error.lock() = Some(format!("could not listen on port {port}: {e}"));
-                    log(&format!("phone companion could not listen on port {port}: {e}"));
+                    log(&format!(
+                        "phone companion could not listen on port {port}: {e}"
+                    ));
                 }
             }
         }
@@ -304,7 +325,9 @@ impl Companion {
 
     /// A short, data-free alert to the phone's ntfy topic, if one is set.
     pub fn notify(&self, title: &str, body: &str) {
-        let Some(url) = self.ntfy.lock().clone() else { return };
+        let Some(url) = self.ntfy.lock().clone() else {
+            return;
+        };
         let (title, body) = (title.to_string(), body.to_string());
         std::thread::spawn(move || {
             let _ = reqwest::blocking::Client::builder()
@@ -319,11 +342,19 @@ impl Companion {
     pub fn status(&self) -> Status {
         let port = self.server.lock().as_ref().map(|(p, _)| *p);
         let mut i = self.inner.lock();
-        if i.pairing.as_ref().map(|p| p.until <= Instant::now()).unwrap_or(false) {
+        if i.pairing
+            .as_ref()
+            .map(|p| p.until <= Instant::now())
+            .unwrap_or(false)
+        {
             i.pairing = None;
         }
         expire_grant(&mut i);
-        let names: HashMap<_, _> = i.devices.iter().map(|d| (d.id.clone(), d.name.clone())).collect();
+        let names: HashMap<_, _> = i
+            .devices
+            .iter()
+            .map(|d| (d.id.clone(), d.name.clone()))
+            .collect();
         let base = self.base_url(port.unwrap_or(DEFAULT_PORT));
         Status {
             enabled: self.enabled.load(Ordering::SeqCst),
@@ -347,9 +378,15 @@ impl Companion {
                 remaining_s: g.until.saturating_duration_since(Instant::now()).as_secs(),
             }),
             pairing: i.pairing.as_ref().map(|p| self.pair_view(p)),
-            deadman: i.deadman.as_ref().map(|d| names.get(d).cloned().unwrap_or_default()),
+            deadman: i
+                .deadman
+                .as_ref()
+                .map(|d| names.get(d).cloned().unwrap_or_default()),
             deadman_s: self.deadman_s.load(Ordering::SeqCst),
-            refused: i.refused.filter(|(_, t)| t.elapsed() < Duration::from_secs(600)).map(|(ip, _)| ip.to_string()),
+            refused: i
+                .refused
+                .filter(|(_, t)| t.elapsed() < Duration::from_secs(600))
+                .map(|(ip, _)| ip.to_string()),
         }
     }
 
@@ -358,10 +395,16 @@ impl Companion {
     }
 
     fn pair_view(&self, p: &Pairing) -> PairView {
-        let port = self.server.lock().as_ref().map(|(p, _)| *p).unwrap_or(DEFAULT_PORT);
+        let port = self
+            .server
+            .lock()
+            .as_ref()
+            .map(|(p, _)| *p)
+            .unwrap_or(DEFAULT_PORT);
         let url = format!(
             "{}#pair={}",
-            self.base_url(port).unwrap_or_else(|| format!("http://localhost:{port}/")),
+            self.base_url(port)
+                .unwrap_or_else(|| format!("http://localhost:{port}/")),
             p.code
         );
         let qr_svg = qrcode::QrCode::new(url.as_bytes())
@@ -372,12 +415,21 @@ impl Companion {
                     .build()
             })
             .unwrap_or_default();
-        PairView { code: p.code.clone(), url, qr_svg, remaining_s: p.until.saturating_duration_since(Instant::now()).as_secs() }
+        PairView {
+            code: p.code.clone(),
+            url,
+            qr_svg,
+            remaining_s: p.until.saturating_duration_since(Instant::now()).as_secs(),
+        }
     }
 
     /// A one-time pairing code, good for five minutes.
     pub fn start_pairing(&self) -> PairView {
-        let p = Pairing { code: random_code(), until: Instant::now() + PAIR_TTL, tries: 0 };
+        let p = Pairing {
+            code: random_code(),
+            until: Instant::now() + PAIR_TTL,
+            tries: 0,
+        };
         let v = self.pair_view(&p);
         self.inner.lock().pairing = Some(p);
         log("pairing code shown at the desk");
@@ -391,10 +443,20 @@ impl Companion {
     /// Give one phone control for `minutes` (replaces any other grant).
     pub fn grant(&self, device: &str, minutes: u64) -> Result<(), String> {
         let mut i = self.inner.lock();
-        let name = i.devices.iter().find(|d| d.id == device).map(|d| d.name.clone()).ok_or("unknown phone")?;
+        let name = i
+            .devices
+            .iter()
+            .find(|d| d.id == device)
+            .map(|d| d.name.clone())
+            .ok_or("unknown phone")?;
         let m = minutes.clamp(1, MAX_GRANT_MIN);
-        i.grant = Some(Grant { device: device.to_string(), until: Instant::now() + Duration::from_secs(m * 60) });
-        log(&format!("control granted at the desk to \"{name}\" for {m} min"));
+        i.grant = Some(Grant {
+            device: device.to_string(),
+            until: Instant::now() + Duration::from_secs(m * 60),
+        });
+        log(&format!(
+            "control granted at the desk to \"{name}\" for {m} min"
+        ));
         Ok(())
     }
 
@@ -409,7 +471,11 @@ impl Companion {
         let mut i = self.inner.lock();
         if let Some(d) = i.devices.iter().find(|d| d.id == device).cloned() {
             i.devices.retain(|x| x.id != device);
-            if i.grant.as_ref().map(|g| g.device == device).unwrap_or(false) {
+            if i.grant
+                .as_ref()
+                .map(|g| g.device == device)
+                .unwrap_or(false)
+            {
                 i.grant = None;
             }
             i.seen.remove(device);
@@ -433,7 +499,9 @@ impl Companion {
             return;
         }
         let st = self.get(TC, "/api/status", Duration::from_millis(900)).ok();
-        let rf_on = st.as_ref().map(|s| ptr(s, "/controller/telemetry/rf_on") == Value::Bool(true));
+        let rf_on = st
+            .as_ref()
+            .map(|s| ptr(s, "/controller/telemetry/rf_on") == Value::Bool(true));
         if let Some(dev) = dm {
             let limit = Duration::from_secs(self.deadman_s.load(Ordering::SeqCst));
             match rf_on {
@@ -448,7 +516,10 @@ impl Companion {
                         limit.as_secs(),
                         if r.0 < 300 { "done" } else { "FAILED" }
                     ));
-                    self.notify("RF turned off", &format!("{name} lost connection while RF was on."));
+                    self.notify(
+                        "RF turned off",
+                        &format!("{name} lost connection while RF was on."),
+                    );
                     if r.0 < 300 {
                         self.inner.lock().deadman = None;
                     }
@@ -463,7 +534,11 @@ impl Companion {
                 let why: Vec<String> = s
                     .pointer("/controller/fault_reasons")
                     .and_then(|v| v.as_array())
-                    .map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|x| x.as_str().map(String::from))
+                            .collect()
+                    })
                     .unwrap_or_default();
                 self.notify("RF generator tripped", &why.join(", "));
             }
@@ -471,7 +546,13 @@ impl Companion {
     }
 
     fn name_of(&self, id: &str) -> String {
-        self.inner.lock().devices.iter().find(|d| d.id == id).map(|d| d.name.clone()).unwrap_or_else(|| id.into())
+        self.inner
+            .lock()
+            .devices
+            .iter()
+            .find(|d| d.id == id)
+            .map(|d| d.name.clone())
+            .unwrap_or_else(|| id.into())
     }
 
     // ------------------------------------------------------------------ calls to the tools
@@ -482,7 +563,10 @@ impl Companion {
 
     fn get(&self, tool: &str, path: &str, t: Duration) -> Result<Value, String> {
         let port = self.port(tool).ok_or("not set up in the suite")?;
-        let r = client(t).get(format!("http://127.0.0.1:{port}{path}")).send().map_err(|_| "not running".to_string())?;
+        let r = client(t)
+            .get(format!("http://127.0.0.1:{port}{path}"))
+            .send()
+            .map_err(|_| "not running".to_string())?;
         if !r.status().is_success() {
             return Err(format!("HTTP {}", r.status().as_u16()));
         }
@@ -491,8 +575,14 @@ impl Companion {
 
     /// POST to a tool. Answers the tool's own status and message, so its refusals reach the phone.
     fn post(&self, tool: &str, path: &str, body: Value) -> Reply {
-        let Some(port) = self.port(tool) else { return fail(503, format!("{} isn't set up in the suite", label(tool))) };
-        match client(Duration::from_secs(8)).post(format!("http://127.0.0.1:{port}{path}")).json(&body).send() {
+        let Some(port) = self.port(tool) else {
+            return fail(503, format!("{} isn't set up in the suite", label(tool)));
+        };
+        match client(Duration::from_secs(8))
+            .post(format!("http://127.0.0.1:{port}{path}"))
+            .json(&body)
+            .send()
+        {
             Err(_) => fail(503, format!("{} isn't running", label(tool))),
             Ok(r) => {
                 let code = r.status().as_u16();
@@ -502,9 +592,16 @@ impl Companion {
                 } else {
                     let msg = v
                         .get("detail")
-                        .map(|d| d.as_str().map(String::from).unwrap_or_else(|| d.to_string()))
+                        .map(|d| {
+                            d.as_str()
+                                .map(String::from)
+                                .unwrap_or_else(|| d.to_string())
+                        })
                         .unwrap_or_else(|| format!("HTTP {code}"));
-                    (if code == 502 { 502 } else { 409 }, json!({ "error": format!("{}: {msg}", label(tool)), "result": v }))
+                    (
+                        if code == 502 { 502 } else { 409 },
+                        json!({ "error": format!("{}: {msg}", label(tool)), "result": v }),
+                    )
                 }
             }
         }
@@ -519,7 +616,13 @@ impl Companion {
             let c = s.spawn(|| self.get(VPI, "/api/meteor/telemetry", t));
             let d = s.spawn(|| self.get(FLIR, "/api/live/roi-temps", t));
             let e = s.spawn(|| self.get(FLIR, "/api/recording/status", t));
-            (a.join().unwrap(), b.join().unwrap(), c.join().unwrap(), d.join().unwrap(), e.join().unwrap())
+            (
+                a.join().unwrap(),
+                b.join().unwrap(),
+                c.join().unwrap(),
+                d.join().unwrap(),
+                e.join().unwrap(),
+            )
         });
         let tc = match tc {
             Err(e) => json!({ "up": false, "why": e }),
@@ -553,7 +656,14 @@ impl Companion {
                 let errors: Vec<Value> = met
                     .get("errors")
                     .and_then(|e| e.as_array())
-                    .map(|a| a.iter().filter(|x| x.get("benign") != Some(&Value::Bool(true))).rev().take(3).cloned().collect())
+                    .map(|a| {
+                        a.iter()
+                            .filter(|x| x.get("benign") != Some(&Value::Bool(true)))
+                            .rev()
+                            .take(3)
+                            .cloned()
+                            .collect()
+                    })
                     .unwrap_or_default();
                 json!({
                     "up": true,
@@ -610,18 +720,26 @@ impl Companion {
 
     fn serve(&self, mut req: tiny_http::Request) {
         let remote = req.remote_addr().map(|a| a.ip());
-        let ok_net = self.any_network.load(Ordering::SeqCst) || remote.map(|ip| lan_ok(ip, lan_ip())).unwrap_or(false);
+        let ok_net = self.any_network.load(Ordering::SeqCst)
+            || remote.map(|ip| lan_ok(ip, lan_ip())).unwrap_or(false);
         let url = req.url().split('?').next().unwrap_or("/").to_string();
         let method = req.method().as_str().to_uppercase();
         if !ok_net {
-            log(&format!("refused {method} {url} from {remote:?} (not the lab network)"));
+            log(&format!(
+                "refused {method} {url} from {remote:?} (not the lab network)"
+            ));
             if let Some(ip) = remote {
                 self.inner.lock().refused = Some((ip, Instant::now()));
             }
             if url.starts_with("/api/") {
                 return respond(req, 403, "application/json", json!({"error": "not from the lab network: turn on Accept phones from any network in the suite (Phone tab)"}).to_string());
             }
-            return respond(req, 403, "text/html; charset=utf-8", REFUSED_HTML.replace("{ip}", &remote.map(|i| i.to_string()).unwrap_or_default()));
+            return respond(
+                req,
+                403,
+                "text/html; charset=utf-8",
+                REFUSED_HTML.replace("{ip}", &remote.map(|i| i.to_string()).unwrap_or_default()),
+            );
         }
         let page = |name: &str| -> Option<(&'static str, &'static str)> {
             match name {
@@ -641,16 +759,32 @@ impl Companion {
             .headers()
             .iter()
             .find(|h| h.field.equiv("Authorization"))
-            .map(|h| h.value.as_str().trim().trim_start_matches("Bearer ").trim().to_string());
+            .map(|h| {
+                h.value
+                    .as_str()
+                    .trim()
+                    .trim_start_matches("Bearer ")
+                    .trim()
+                    .to_string()
+            });
         let mut body = Vec::new();
-        let _ = req.as_reader().take(MAX_BODY as u64 + 1).read_to_end(&mut body);
-        let (code, v) = if body.len() > MAX_BODY { fail(413, "too large") } else { self.api(&method, &url, auth.as_deref(), &body) };
+        let _ = req
+            .as_reader()
+            .take(MAX_BODY as u64 + 1)
+            .read_to_end(&mut body);
+        let (code, v) = if body.len() > MAX_BODY {
+            fail(413, "too large")
+        } else {
+            self.api(&method, &url, auth.as_deref(), &body)
+        };
         respond(req, code, "application/json", v.to_string());
     }
 
     /// The phone API, separate from the HTTP server so it can be tested directly.
     pub fn api(&self, method: &str, path: &str, token: Option<&str>, body: &[u8]) -> Reply {
-        let b: Value = if body.is_empty() { json!({}) } else {
+        let b: Value = if body.is_empty() {
+            json!({})
+        } else {
             match serde_json::from_slice(body) {
                 Ok(v) => v,
                 Err(_) => return fail(400, "bad JSON"),
@@ -660,7 +794,10 @@ impl Companion {
             return self.pair(&b);
         }
         let Some(dev) = token.and_then(|t| self.device_for(t)) else {
-            return fail(401, "this phone isn't paired (or was removed): pair it again from the suite");
+            return fail(
+                401,
+                "this phone isn't paired (or was removed): pair it again from the suite",
+            );
         };
         match (method, path) {
             ("GET", "/api/state") => {
@@ -672,7 +809,10 @@ impl Companion {
                 v["jobs"] = i.jobs.clone();
                 (200, v)
             }
-            ("POST", "/api/stop") => self.stop(&dev, b.get("scope").and_then(|s| s.as_str()).unwrap_or("all")),
+            ("POST", "/api/stop") => self.stop(
+                &dev,
+                b.get("scope").and_then(|s| s.as_str()).unwrap_or("all"),
+            ),
             ("POST", "/api/act") => self.act(&dev, &b),
             _ => fail(404, "no such call"),
         }
@@ -690,7 +830,11 @@ impl Companion {
         let now = Instant::now();
         match &i.grant {
             Some(g) if g.until > now => {
-                let holder = i.devices.iter().find(|d| d.id == g.device).map(|d| d.name.clone());
+                let holder = i
+                    .devices
+                    .iter()
+                    .find(|d| d.id == g.device)
+                    .map(|d| d.name.clone());
                 json!({ "mine": g.device == me, "holder": holder, "remaining_s": g.until.duration_since(now).as_secs() })
             }
             _ => json!({ "mine": false, "holder": null, "remaining_s": 0 }),
@@ -698,11 +842,32 @@ impl Companion {
     }
 
     fn pair(&self, b: &Value) -> Reply {
-        let code = b.get("code").and_then(|c| c.as_str()).unwrap_or("").trim().to_string();
-        let name: String = b.get("name").and_then(|c| c.as_str()).unwrap_or("Phone").trim().chars().take(40).collect();
-        let name = if name.is_empty() { "Phone".to_string() } else { name };
+        let code = b
+            .get("code")
+            .and_then(|c| c.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_string();
+        let name: String = b
+            .get("name")
+            .and_then(|c| c.as_str())
+            .unwrap_or("Phone")
+            .trim()
+            .chars()
+            .take(40)
+            .collect();
+        let name = if name.is_empty() {
+            "Phone".to_string()
+        } else {
+            name
+        };
         let mut i = self.inner.lock();
-        let Some(p) = i.pairing.as_mut() else { return fail(403, "no pairing code is showing: click Pair a phone in the suite") };
+        let Some(p) = i.pairing.as_mut() else {
+            return fail(
+                403,
+                "no pairing code is showing: click Pair a phone in the suite",
+            );
+        };
         if p.until <= Instant::now() {
             i.pairing = None;
             return fail(403, "that code expired: show a new one in the suite");
@@ -717,7 +882,12 @@ impl Companion {
         }
         i.pairing = None;
         let token = random_hex(32);
-        let d = Device { id: random_hex(6), name: name.clone(), token_sha256: sha(&token), paired_at: chrono::Local::now().format("%Y-%m-%d %H:%M").to_string() };
+        let d = Device {
+            id: random_hex(6),
+            name: name.clone(),
+            token_sha256: sha(&token),
+            paired_at: chrono::Local::now().format("%Y-%m-%d %H:%M").to_string(),
+        };
         i.devices.push(d.clone());
         i.seen.insert(d.id.clone(), Instant::now());
         self.save(&i);
@@ -747,8 +917,15 @@ impl Companion {
                 out.insert(k.into(), json!({ "ok": ok, "detail": v.get("error").cloned().unwrap_or(Value::Null), "not_running": code == 503 }));
             }
         }
-        log(&format!("STOP {scope} from \"{}\" -> {}", dev.name, if all_ok { "ok" } else { "SOME PART FAILED" }));
-        (if all_ok { 200 } else { 502 }, json!({ "ok": all_ok, "parts": out }))
+        log(&format!(
+            "STOP {scope} from \"{}\" -> {}",
+            dev.name,
+            if all_ok { "ok" } else { "SOME PART FAILED" }
+        ));
+        (
+            if all_ok { 200 } else { 502 },
+            json!({ "ok": all_ok, "parts": out }),
+        )
     }
 
     fn act(&self, dev: &Device, b: &Value) -> Reply {
@@ -759,9 +936,16 @@ impl Companion {
         if !free {
             let mut i = self.inner.lock();
             expire_grant(&mut i);
-            let mine = i.grant.as_ref().map(|g| g.device == dev.id).unwrap_or(false);
+            let mine = i
+                .grant
+                .as_ref()
+                .map(|g| g.device == dev.id)
+                .unwrap_or(false);
             if !mine {
-                return fail(403, "this phone is in monitor mode: give it control at the suite (Phone tab)");
+                return fail(
+                    403,
+                    "this phone is in monitor mode: give it control at the suite (Phone tab)",
+                );
             }
             let now = Instant::now();
             if let Some(t) = i.last_act.get(&dev.id) {
@@ -783,7 +967,10 @@ impl Companion {
                     Err(e) => return fail(503, format!("T&C generator: {e}")),
                 };
                 if ptr(&s, "/controller/armed") != Value::Bool(true) {
-                    return fail(409, "arm the generator at the desk first; the phone can't arm it");
+                    return fail(
+                        409,
+                        "arm the generator at the desk first; the phone can't arm it",
+                    );
                 }
                 if ptr(&s, "/controller/state").as_str() == Some("fault") {
                     return fail(409, "the generator is in FAULT: clear it at the desk");
@@ -795,14 +982,22 @@ impl Companion {
                 r
             }
             "setpoint" => {
-                let Some(w) = int("watts") else { return fail(400, "watts missing") };
+                let Some(w) = int("watts") else {
+                    return fail(400, "watts missing");
+                };
                 let max = self
                     .get(TC, "/api/status", Duration::from_secs(2))
                     .ok()
-                    .and_then(|s| s.pointer("/controller/limits/max_forward_w").and_then(|v| v.as_f64()))
+                    .and_then(|s| {
+                        s.pointer("/controller/limits/max_forward_w")
+                            .and_then(|v| v.as_f64())
+                    })
                     .unwrap_or(0.0);
                 if w < 0 || w as f64 > max {
-                    return fail(409, format!("setpoint must be 0 to {max:.0} W (the generator's safety limit)"));
+                    return fail(
+                        409,
+                        format!("setpoint must be 0 to {max:.0} W (the generator's safety limit)"),
+                    );
                 }
                 self.post(TC, "/api/setpoint", json!({ "watts": w }))
             }
@@ -841,13 +1036,31 @@ impl Companion {
             }
             "clean_cancel" => self.post(VPI, "/api/meteor/clean/cancel", json!({})),
             "flir_record_start" => {
-                let name: String = b.get("name").and_then(|v| v.as_str()).unwrap_or("").trim().chars().take(80).collect();
-                let name = if name.is_empty() { format!("phone {}", chrono::Local::now().format("%Y-%m-%d %H%M")) } else { name };
+                let name: String = b
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .chars()
+                    .take(80)
+                    .collect();
+                let name = if name.is_empty() {
+                    format!("phone {}", chrono::Local::now().format("%Y-%m-%d %H%M"))
+                } else {
+                    name
+                };
                 self.post(FLIR, "/api/recording/start", json!({ "name": name }))
             }
             "flir_record_stop" => self.post(FLIR, "/api/recording/stop", json!({})),
             "flir_mark" => {
-                let name: String = b.get("name").and_then(|v| v.as_str()).unwrap_or("mark").trim().chars().take(60).collect();
+                let name: String = b
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("mark")
+                    .trim()
+                    .chars()
+                    .take(60)
+                    .collect();
                 self.post(FLIR, "/api/recording/event", json!({ "name": if name.is_empty() { "mark".into() } else { name }, "note": format!("from {}", dev.name) }))
             }
             _ => return fail(404, "unknown action"),
@@ -860,14 +1073,25 @@ impl Companion {
                 "spit" => format!(" x{}", int("count").unwrap_or(200)),
                 _ => String::new(),
             },
-            if r.0 < 300 { "ok".to_string() } else { r.1.get("error").and_then(|e| e.as_str()).unwrap_or("failed").to_string() }
+            if r.0 < 300 {
+                "ok".to_string()
+            } else {
+                r.1.get("error")
+                    .and_then(|e| e.as_str())
+                    .unwrap_or("failed")
+                    .to_string()
+            }
         ));
         r
     }
 }
 
 fn expire_grant(i: &mut Inner) {
-    if i.grant.as_ref().map(|g| g.until <= Instant::now()).unwrap_or(false) {
+    if i.grant
+        .as_ref()
+        .map(|g| g.until <= Instant::now())
+        .unwrap_or(false)
+    {
         i.grant = None;
         log("phone control time ran out");
     }
@@ -916,8 +1140,13 @@ mod tests {
             for mut req in s.incoming_requests() {
                 let mut body = String::new();
                 let _ = req.as_reader().read_to_string(&mut body);
-                c2.lock().push(format!("{} {} {}", req.method(), req.url(), body));
-                let out = if req.url() == "/api/status" { status.lock().to_string() } else { "{}".into() };
+                c2.lock()
+                    .push(format!("{} {} {}", req.method(), req.url(), body));
+                let out = if req.url() == "/api/status" {
+                    status.lock().to_string()
+                } else {
+                    "{}".into()
+                };
                 let _ = req.respond(tiny_http::Response::from_string(out));
             }
         });
@@ -930,9 +1159,20 @@ mod tests {
         std::env::set_var("RFAM_SUITE_HOME", &dir);
         let c = Companion::with_store(dir.join("companion.json"));
         let code = c.start_pairing().code;
-        let (st, v) = c.api("POST", "/api/pair", None, json!({"code": code, "name": "Test phone"}).to_string().as_bytes());
+        let (st, v) = c.api(
+            "POST",
+            "/api/pair",
+            None,
+            json!({"code": code, "name": "Test phone"})
+                .to_string()
+                .as_bytes(),
+        );
         assert_eq!(st, 200);
-        (c, v["token"].as_str().unwrap().to_string(), v["id"].as_str().unwrap().to_string())
+        (
+            c,
+            v["token"].as_str().unwrap().to_string(),
+            v["id"].as_str().unwrap().to_string(),
+        )
     }
 
     fn act(c: &Companion, tok: &str, b: Value) -> Reply {
@@ -946,15 +1186,28 @@ mod tests {
     #[ignore]
     fn serve_for_manual_check() {
         let c = Companion::with_store(std::env::temp_dir().join("rfam-companion-manual.json"));
-        c.set_ports(HashMap::from([(TC.into(), 8010), (VPI.into(), 8020), (FLIR.into(), 8000)]));
+        c.set_ports(HashMap::from([
+            (TC.into(), 8010),
+            (VPI.into(), 8020),
+            (FLIR.into(), 8000),
+        ]));
         c.configure(true, DEFAULT_PORT, false, DEFAULT_DEADMAN_S, None);
         let p = c.start_pairing();
         println!("PAIR {}", p.code);
-        let secs: u64 = std::env::var("RFAM_COMPANION_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(60);
+        let secs: u64 = std::env::var("RFAM_COMPANION_SECS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(60);
         let t0 = Instant::now();
         while t0.elapsed() < Duration::from_secs(secs) {
             // Give control to every phone that pairs, so the controls can be tried.
-            let ids: Vec<String> = c.inner.lock().devices.iter().map(|d| d.id.clone()).collect();
+            let ids: Vec<String> = c
+                .inner
+                .lock()
+                .devices
+                .iter()
+                .map(|d| d.id.clone())
+                .collect();
             if let Some(id) = ids.last() {
                 if c.status().grant.is_none() && std::path::Path::new("/tmp/rfam-grant").exists() {
                     c.grant(id, 30).unwrap();
@@ -972,8 +1225,14 @@ mod tests {
         assert!(lan_ok(IpAddr::V4(Ipv4Addr::new(128, 61, 99, 7)), own)); // same campus /16
         assert!(!lan_ok(IpAddr::V4(Ipv4Addr::new(8, 8, 8, 8)), own));
         assert!(!lan_ok(IpAddr::V4(Ipv4Addr::new(100, 1, 2, 3)), own));
-        assert!(lan_ok(IpAddr::V6(Ipv4Addr::new(10, 0, 0, 2).to_ipv6_mapped()), own));
-        assert!(!lan_ok(IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1)), own));
+        assert!(lan_ok(
+            IpAddr::V6(Ipv4Addr::new(10, 0, 0, 2).to_ipv6_mapped()),
+            own
+        ));
+        assert!(!lan_ok(
+            IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1)),
+            own
+        ));
     }
 
     #[test]
@@ -986,14 +1245,35 @@ mod tests {
         assert_eq!(v["me"]["name"], "Test phone");
         assert_eq!(v["control"]["mine"], false);
         // The code was used up.
-        assert_eq!(c.api("POST", "/api/pair", None, br#"{"code":"000000"}"#).0, 403);
+        assert_eq!(
+            c.api("POST", "/api/pair", None, br#"{"code":"000000"}"#).0,
+            403
+        );
         // Wrong codes cancel the pairing after a few tries.
         let code = c.start_pairing().code;
         let wrong = if code == "111111" { "222222" } else { "111111" };
         for _ in 0..PAIR_TRIES {
-            assert_eq!(c.api("POST", "/api/pair", None, json!({"code": wrong}).to_string().as_bytes()).0, 403);
+            assert_eq!(
+                c.api(
+                    "POST",
+                    "/api/pair",
+                    None,
+                    json!({"code": wrong}).to_string().as_bytes()
+                )
+                .0,
+                403
+            );
         }
-        assert_eq!(c.api("POST", "/api/pair", None, json!({"code": code}).to_string().as_bytes()).0, 403);
+        assert_eq!(
+            c.api(
+                "POST",
+                "/api/pair",
+                None,
+                json!({"code": code}).to_string().as_bytes()
+            )
+            .0,
+            403
+        );
         // The token is only stored hashed.
         let saved = std::fs::read_to_string(&c.store).unwrap();
         assert!(!saved.contains(&tok));
@@ -1002,40 +1282,80 @@ mod tests {
     #[test]
     fn monitor_mode_can_stop_but_not_start() {
         let (c, tok, id) = setup();
-        let (tc, tc_calls) = fake_tool(json!({"controller": {"armed": true, "state": "connected", "telemetry": {"rf_on": false}, "limits": {"max_forward_w": 300}}}));
+        let (tc, tc_calls) = fake_tool(
+            json!({"controller": {"armed": true, "state": "connected", "telemetry": {"rf_on": false}, "limits": {"max_forward_w": 300}}}),
+        );
         let (vpi, vpi_calls) = fake_tool(json!({}));
         c.set_ports(HashMap::from([(TC.into(), tc), (VPI.into(), vpi)]));
         // No control: RF on and pause are refused before reaching the tools.
-        assert_eq!(act(&c, &tok, json!({"action": "rf_on", "confirm": true})).0, 403);
+        assert_eq!(
+            act(&c, &tok, json!({"action": "rf_on", "confirm": true})).0,
+            403
+        );
         assert_eq!(act(&c, &tok, json!({"action": "print_pause"})).0, 403);
         assert!(!tc_calls.lock().iter().any(|l| l.contains("/api/rf/enable")));
         // STOP and RF off always work.
-        assert_eq!(c.api("POST", "/api/stop", Some(&tok), br#"{"scope":"all"}"#).0, 200);
-        assert!(tc_calls.lock().iter().any(|l| l.starts_with("POST /api/estop")));
-        assert!(vpi_calls.lock().iter().any(|l| l.starts_with("POST /api/estop")));
+        assert_eq!(
+            c.api("POST", "/api/stop", Some(&tok), br#"{"scope":"all"}"#)
+                .0,
+            200
+        );
+        assert!(tc_calls
+            .lock()
+            .iter()
+            .any(|l| l.starts_with("POST /api/estop")));
+        assert!(vpi_calls
+            .lock()
+            .iter()
+            .any(|l| l.starts_with("POST /api/estop")));
         assert_eq!(act(&c, &tok, json!({"action": "rf_off"})).0, 200);
         // With a grant from the desk, RF on goes through (with the hold confirm) and arms the dead-man.
         c.grant(&id, 30).unwrap();
         assert_eq!(act(&c, &tok, json!({"action": "rf_on"})).0, 400);
-        assert_eq!(act(&c, &tok, json!({"action": "rf_on", "confirm": true})).0, 200);
+        assert_eq!(
+            act(&c, &tok, json!({"action": "rf_on", "confirm": true})).0,
+            200
+        );
         assert!(tc_calls.lock().iter().any(|l| l.contains("/api/rf/enable")));
         assert!(c.status().deadman.is_some());
         // Setpoints stay inside the generator's own limit.
-        assert_eq!(act(&c, &tok, json!({"action": "setpoint", "watts": 900})).0, 409);
-        assert_eq!(act(&c, &tok, json!({"action": "setpoint", "watts": 120})).0, 200);
-        assert!(tc_calls.lock().iter().any(|l| l.contains("/api/setpoint") && l.contains("120")));
+        assert_eq!(
+            act(&c, &tok, json!({"action": "setpoint", "watts": 900})).0,
+            409
+        );
+        assert_eq!(
+            act(&c, &tok, json!({"action": "setpoint", "watts": 120})).0,
+            200
+        );
+        assert!(tc_calls
+            .lock()
+            .iter()
+            .any(|l| l.contains("/api/setpoint") && l.contains("120")));
         // Spit never parks or uses the by-eye override.
         assert_eq!(act(&c, &tok, json!({"action": "spit", "count": 50})).0, 200);
-        let spit = vpi_calls.lock().iter().find(|l| l.contains("/api/meteor/spit")).cloned().unwrap();
-        assert!(spit.contains("\"park\":false") && spit.contains("\"operator_confirms_position\":false"));
+        let spit = vpi_calls
+            .lock()
+            .iter()
+            .find(|l| l.contains("/api/meteor/spit"))
+            .cloned()
+            .unwrap();
+        assert!(
+            spit.contains("\"park\":false")
+                && spit.contains("\"operator_confirms_position\":false")
+        );
         c.end_grant();
-        assert_eq!(act(&c, &tok, json!({"action": "setpoint", "watts": 100})).0, 403);
+        assert_eq!(
+            act(&c, &tok, json!({"action": "setpoint", "watts": 100})).0,
+            403
+        );
     }
 
     #[test]
     fn rf_on_needs_desk_arm() {
         let (c, tok, id) = setup();
-        let (tc, calls) = fake_tool(json!({"controller": {"armed": false, "state": "connected", "telemetry": {"rf_on": false}}}));
+        let (tc, calls) = fake_tool(
+            json!({"controller": {"armed": false, "state": "connected", "telemetry": {"rf_on": false}}}),
+        );
         c.set_ports(HashMap::from([(TC.into(), tc)]));
         c.grant(&id, 10).unwrap();
         let (st, v) = act(&c, &tok, json!({"action": "rf_on", "confirm": true}));
@@ -1046,15 +1366,26 @@ mod tests {
     #[test]
     fn deadman_turns_rf_off_when_the_phone_goes_quiet() {
         let (c, tok, id) = setup();
-        let (tc, calls) = fake_tool(json!({"controller": {"armed": true, "state": "connected", "telemetry": {"rf_on": true}}}));
+        let (tc, calls) = fake_tool(
+            json!({"controller": {"armed": true, "state": "connected", "telemetry": {"rf_on": true}}}),
+        );
         c.set_ports(HashMap::from([(TC.into(), tc)]));
         c.configure(false, DEFAULT_PORT, false, 5, None);
         c.grant(&id, 10).unwrap();
-        assert_eq!(act(&c, &tok, json!({"action": "rf_on", "confirm": true})).0, 200);
+        assert_eq!(
+            act(&c, &tok, json!({"action": "rf_on", "confirm": true})).0,
+            200
+        );
         // Pretend the phone was last seen long ago.
-        c.inner.lock().seen.insert(id.clone(), Instant::now() - Duration::from_secs(30));
+        c.inner
+            .lock()
+            .seen
+            .insert(id.clone(), Instant::now() - Duration::from_secs(30));
         c.watch();
-        assert!(calls.lock().iter().any(|l| l.starts_with("POST /api/rf/disable")));
+        assert!(calls
+            .lock()
+            .iter()
+            .any(|l| l.starts_with("POST /api/rf/disable")));
         assert!(c.status().deadman.is_none());
     }
 

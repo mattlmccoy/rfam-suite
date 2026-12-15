@@ -49,19 +49,33 @@ pub struct Supervisor {
 }
 
 /// Environment every tool process gets before its own.
-pub const PYTHON_ENV: [(&str, &str); 3] =
-    [("PYTHONUNBUFFERED", "1"), ("PYTHONUTF8", "1"), ("PYTHONIOENCODING", "utf-8")];
+pub const PYTHON_ENV: [(&str, &str); 3] = [
+    ("PYTHONUNBUFFERED", "1"),
+    ("PYTHONUTF8", "1"),
+    ("PYTHONIOENCODING", "utf-8"),
+];
 
 pub fn append_log(id: &str, line: &str) {
     let path = paths::log_file(id);
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    if std::fs::metadata(&path).map(|m| m.len() > LOG_MAX_BYTES).unwrap_or(false) {
+    if std::fs::metadata(&path)
+        .map(|m| m.len() > LOG_MAX_BYTES)
+        .unwrap_or(false)
+    {
         let _ = std::fs::rename(&path, path.with_extension("log.1"));
     }
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
-        let _ = writeln!(f, "[suite {}] {line}", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"));
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
+        let _ = writeln!(
+            f,
+            "[suite {}] {line}",
+            chrono::Local::now().format("%Y-%m-%d %H:%M:%S")
+        );
     }
 }
 
@@ -79,8 +93,9 @@ fn pid_alive(pid: u32) -> bool {
     }
     #[cfg(windows)]
     {
-        let out = hide_console(Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/NH"]))
-            .output();
+        let out =
+            hide_console(Command::new("tasklist").args(["/FI", &format!("PID eq {pid}"), "/NH"]))
+                .output();
         out.map(|o| String::from_utf8_lossy(&o.stdout).contains(&pid.to_string()))
             .unwrap_or(false)
     }
@@ -102,13 +117,16 @@ fn kill_tree(pid: u32, grace: Duration) {
     }
     #[cfg(windows)]
     {
-        let _ = hide_console(Command::new("taskkill").args(["/PID", &pid.to_string(), "/T"])).output();
+        let _ =
+            hide_console(Command::new("taskkill").args(["/PID", &pid.to_string(), "/T"])).output();
         let t = Instant::now();
         while t.elapsed() < grace && pid_alive(pid) {
             std::thread::sleep(Duration::from_millis(200));
         }
         if pid_alive(pid) {
-            let _ = hide_console(Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"])).output();
+            let _ =
+                hide_console(Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]))
+                    .output();
         }
     }
 }
@@ -117,12 +135,22 @@ impl Supervisor {
     /// Re-attach to tools a previous suite session left running.
     pub fn adopt(&self, tools: &[Tool]) {
         for t in tools.iter().filter(|t| t.kind == Kind::Operator) {
-            let Ok(s) = std::fs::read_to_string(paths::pid_file(&t.id)) else { continue };
-            let Ok(pid) = s.trim().parse::<u32>() else { continue };
+            let Ok(s) = std::fs::read_to_string(paths::pid_file(&t.id)) else {
+                continue;
+            };
+            let Ok(pid) = s.trim().parse::<u32>() else {
+                continue;
+            };
             if pid_alive(pid) && busy::healthy(t) {
                 self.procs.lock().insert(
                     t.id.clone(),
-                    Proc { child: None, pid, started: Instant::now(), restarts: 0, stopping: false },
+                    Proc {
+                        child: None,
+                        pid,
+                        started: Instant::now(),
+                        restarts: 0,
+                        stopping: false,
+                    },
                 );
             } else {
                 let _ = std::fs::remove_file(paths::pid_file(&t.id));
@@ -147,7 +175,9 @@ impl Supervisor {
                 if busy::healthy(tool) {
                     RunState::Running
                 } else if started.elapsed()
-                    < Duration::from_secs(tool.run.as_ref().map(|r| r.ready_timeout_s).unwrap_or(60))
+                    < Duration::from_secs(
+                        tool.run.as_ref().map(|r| r.ready_timeout_s).unwrap_or(60),
+                    )
                 {
                     RunState::Starting
                 } else {
@@ -157,7 +187,12 @@ impl Supervisor {
             None => {
                 if self.crashed.lock().contains_key(&tool.id) {
                     RunState::Crashed
-                } else if tool.run.as_ref().map(|r| busy::port_in_use(r.port)).unwrap_or(false) {
+                } else if tool
+                    .run
+                    .as_ref()
+                    .map(|r| busy::port_in_use(r.port))
+                    .unwrap_or(false)
+                {
                     RunState::External
                 } else {
                     RunState::Stopped
@@ -171,7 +206,10 @@ impl Supervisor {
     }
 
     pub fn start(&self, tool: &Tool, settings: &Settings) -> Result<()> {
-        let run = tool.run.as_ref().ok_or_else(|| anyhow!("{} has nothing to start", tool.name))?;
+        let run = tool
+            .run
+            .as_ref()
+            .ok_or_else(|| anyhow!("{} has nothing to start", tool.name))?;
         if self.managed(&tool.id) {
             return Ok(());
         }
@@ -184,7 +222,11 @@ impl Supervisor {
         }
         let root = install::active_root(&tool.id, settings)
             .ok_or_else(|| anyhow!("{} is not installed on this computer", tool.name))?;
-        let is_dev = settings.tool(&tool.id).dev_path.map(|d| !d.trim().is_empty()).unwrap_or(false);
+        let is_dev = settings
+            .tool(&tool.id)
+            .dev_path
+            .map(|d| !d.trim().is_empty())
+            .unwrap_or(false);
         if !is_dev {
             // A development checkout keeps its own results folders; only installed versions
             // are re-pointed at the data folder.
@@ -197,12 +239,24 @@ impl Supervisor {
         let data = settings.data_dir(&tool.id);
         std::fs::create_dir_all(&data)?;
 
-        let mut argv: Vec<String> =
-            run.argv.iter().map(|a| install::expand(a, tool, &root, settings, None)).collect();
+        let mut argv: Vec<String> = run
+            .argv
+            .iter()
+            .map(|a| install::expand(a, tool, &root, settings, None))
+            .collect();
         let ts = settings.tool(&tool.id);
-        let mut envs: Vec<(String, String)> = run.env.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+        let mut envs: Vec<(String, String)> = run
+            .env
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
         for s in &tool.settings {
-            let val = ts.values.get(&s.key).cloned().or_else(|| s.default.clone()).unwrap_or_default();
+            let val = ts
+                .values
+                .get(&s.key)
+                .cloned()
+                .or_else(|| s.default.clone())
+                .unwrap_or_default();
             if val.trim().is_empty() {
                 continue;
             }
@@ -218,9 +272,16 @@ impl Supervisor {
             envs.push((pe.clone(), run.port.to_string()));
         }
         let program = install::resolve_program(tool, &root, &argv[0]);
-        let cwd = if run.cwd.as_deref() == Some("install") { root.clone() } else { data.clone() };
+        let cwd = if run.cwd.as_deref() == Some("install") {
+            root.clone()
+        } else {
+            data.clone()
+        };
 
-        append_log(&tool.id, &format!("starting {} from {}", tool.name, root.display()));
+        append_log(
+            &tool.id,
+            &format!("starting {} from {}", tool.name, root.display()),
+        );
         let log = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -257,14 +318,21 @@ impl Supervisor {
         let restarts = 0;
         self.procs.lock().insert(
             tool.id.clone(),
-            Proc { child: Some(child), pid, started: Instant::now(), restarts, stopping: false },
+            Proc {
+                child: Some(child),
+                pid,
+                started: Instant::now(),
+                restarts,
+                stopping: false,
+            },
         );
         Ok(())
     }
 
     /// Wait until the tool answers its health path, or fail with the end of its log.
     pub fn wait_ready(&self, tool: &Tool) -> Result<()> {
-        let timeout = Duration::from_secs(tool.run.as_ref().map(|r| r.ready_timeout_s).unwrap_or(60));
+        let timeout =
+            Duration::from_secs(tool.run.as_ref().map(|r| r.ready_timeout_s).unwrap_or(60));
         let t = Instant::now();
         while t.elapsed() < timeout {
             if busy::healthy(tool) {
@@ -275,7 +343,11 @@ impl Supervisor {
             }
             std::thread::sleep(Duration::from_millis(500));
         }
-        bail!("{} did not come up. Last log lines:\n{}", tool.name, log_tail(&tool.id, 20))
+        bail!(
+            "{} did not come up. Last log lines:\n{}",
+            tool.name,
+            log_tail(&tool.id, 20)
+        )
     }
 
     /// Stop a tool. Refuses while it reports work in progress unless `force`.
@@ -283,7 +355,11 @@ impl Supervisor {
         if !force {
             let reasons = busy::busy_reasons(tool);
             if !reasons.is_empty() {
-                bail!("Not stopping {}: {}. Finish or stop it first.", tool.name, reasons.join("; "));
+                bail!(
+                    "Not stopping {}: {}. Finish or stop it first.",
+                    tool.name,
+                    reasons.join("; ")
+                );
             }
         }
         let pid = {
@@ -332,9 +408,20 @@ impl Supervisor {
             let _ = std::fs::remove_file(paths::pid_file(&id));
             let Some(tool) = tools.get(&id) else { continue };
             // A tool that keeps dying within a minute is left stopped, with its log shown.
-            let restarts = if uptime > Duration::from_secs(300) { 0 } else { restarts };
+            let restarts = if uptime > Duration::from_secs(300) {
+                0
+            } else {
+                restarts
+            };
             if restarts < MAX_AUTO_RESTARTS {
-                append_log(&id, &format!("exited unexpectedly; restarting ({}/{})", restarts + 1, MAX_AUTO_RESTARTS));
+                append_log(
+                    &id,
+                    &format!(
+                        "exited unexpectedly; restarting ({}/{})",
+                        restarts + 1,
+                        MAX_AUTO_RESTARTS
+                    ),
+                );
                 std::thread::sleep(Duration::from_secs(2 * (restarts as u64 + 1)));
                 if self.start(tool, settings).is_ok() {
                     if let Some(p) = self.procs.lock().get_mut(&id) {

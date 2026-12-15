@@ -20,9 +20,18 @@ const UA: &str = "rfam-suite";
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Download {
-    GithubAsset { api_url: String, name: String, sha256: Option<String> },
-    GithubZipball { url: String },
-    DropboxFile { path: String, sha256: Option<String> },
+    GithubAsset {
+        api_url: String,
+        name: String,
+        sha256: Option<String>,
+    },
+    GithubZipball {
+        url: String,
+    },
+    DropboxFile {
+        path: String,
+        sha256: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -53,13 +62,55 @@ fn client() -> Result<reqwest::blocking::Client> {
         .build()?)
 }
 
+/// Waits between tries when GitHub can't be reached at all (DNS or connect failure). A Mac that
+/// just woke or switched networks often fails one lookup and succeeds a second later.
+const RETRY_WAITS_MS: [u64; 2] = [1_000, 3_000];
+
+/// Plain message for a request that never reached the server; the raw reqwest chain is kept for the log.
+pub(crate) fn unreachable_message(err: &reqwest::Error) -> Option<String> {
+    if !(err.is_connect() || err.is_timeout()) {
+        return None;
+    }
+    let chain = format!("{err:?}").to_ascii_lowercase();
+    let what = if chain.contains("dns") || chain.contains("lookup") || chain.contains("nodename") {
+        "couldn't look up api.github.com (DNS)"
+    } else if err.is_timeout() {
+        "GitHub didn't answer in time"
+    } else {
+        "couldn't connect to GitHub"
+    };
+    Some(format!(
+        "{what}. This computer seems to be offline or between networks. Check the connection, then press Check for updates again."
+    ))
+}
+
+fn send_with_retry(req: reqwest::blocking::RequestBuilder) -> Result<reqwest::blocking::Response> {
+    let mut waits = RETRY_WAITS_MS.iter();
+    loop {
+        let attempt = req
+            .try_clone()
+            .ok_or_else(|| anyhow::anyhow!("request can't be retried"))?;
+        match attempt.send() {
+            Ok(resp) => return Ok(resp),
+            Err(e) => match (unreachable_message(&e), waits.next()) {
+                (Some(_), Some(ms)) => std::thread::sleep(std::time::Duration::from_millis(*ms)),
+                (Some(msg), None) => {
+                    eprintln!("GitHub request failed after retries: {e:?}");
+                    bail!(msg)
+                }
+                (None, _) => return Err(e.into()),
+            },
+        }
+    }
+}
+
 fn gh_get(url: &str, token: Option<&str>, accept: &str) -> Result<reqwest::blocking::Response> {
     let token = token.filter(|t| !t.trim().is_empty());
     let mut req = client()?.get(url).header("Accept", accept);
     if let Some(t) = token {
         req = req.bearer_auth(t.trim());
     }
-    let resp = req.send().with_context(|| format!("GET {url}"))?;
+    let resp = send_with_retry(req)?;
     let status = resp.status();
     if status == reqwest::StatusCode::NOT_FOUND && token.is_none() {
         bail!("can't see its releases. Its GitHub repository is private: put the lab key on this computer (Settings, Private tools).");
@@ -127,20 +178,25 @@ pub fn list_releases(tool: &Tool, settings: &Settings) -> Result<Vec<Release>> {
     } else {
         bail!("{} has no release source", tool.name)
     };
-    out.sort_by(|a, b| {
-        version_from_tag(&b.version).cmp(&version_from_tag(&a.version))
-    });
+    out.sort_by(|a, b| version_from_tag(&b.version).cmp(&version_from_tag(&a.version)));
     Ok(out)
 }
 
 /// The tool's changelog (Markdown) from its GitHub repo's default branch; `None` when the tool
 /// has no GitHub source or no changelog file.
 pub fn changelog(tool: &Tool, settings: &Settings) -> Result<Option<String>> {
-    let Some(repo) = &tool.source.github else { return Ok(None) };
+    let Some(repo) = &tool.source.github else {
+        return Ok(None);
+    };
     let path = tool.source.changelog.as_deref().unwrap_or("CHANGELOG.md");
     let url = format!("https://api.github.com/repos/{repo}/contents/{path}");
-    let token = settings.github_token.as_deref().filter(|t| !t.trim().is_empty());
-    let mut req = client()?.get(&url).header("Accept", "application/vnd.github.raw");
+    let token = settings
+        .github_token
+        .as_deref()
+        .filter(|t| !t.trim().is_empty());
+    let mut req = client()?
+        .get(&url)
+        .header("Accept", "application/vnd.github.raw");
     if let Some(t) = token {
         req = req.bearer_auth(t.trim());
     }
@@ -160,7 +216,9 @@ fn list_github(repo: &str, asset: Option<&str>, settings: &Settings) -> Result<V
     let rels: Vec<GhRelease> = gh_get(&url, token, "application/vnd.github+json")?.json()?;
     let mut out = Vec::new();
     for r in rels.into_iter().filter(|r| !r.draft && !r.prerelease) {
-        let Some(v) = version_from_tag(&r.tag_name) else { continue };
+        let Some(v) = version_from_tag(&r.tag_name) else {
+            continue;
+        };
         let version = v.to_string();
         let notes = r.body.unwrap_or_default();
         let want = asset.map(|a| a.replace("{version}", &version));
@@ -227,7 +285,12 @@ fn list_dropbox(folder: &str, settings: &Settings) -> Result<Vec<Release>> {
 /// Bytes copied so far and the total when known (a progress bar's input).
 pub type OnBytes<'a> = &'a dyn Fn(u64, Option<u64>);
 
-fn copy_hashing(r: &mut dyn Read, w: &mut dyn Write, total: Option<u64>, on: OnBytes) -> Result<String> {
+fn copy_hashing(
+    r: &mut dyn Read,
+    w: &mut dyn Write,
+    total: Option<u64>,
+    on: OnBytes,
+) -> Result<String> {
     let mut h = Sha256::new();
     let mut buf = vec![0u8; 1 << 16];
     let mut done = 0u64;
@@ -246,16 +309,26 @@ fn copy_hashing(r: &mut dyn Read, w: &mut dyn Write, total: Option<u64>, on: OnB
 }
 
 /// Download (or copy) a release archive into `dest_dir`, verifying its SHA-256 when known.
-pub fn fetch(release: &Release, settings: &Settings, dest_dir: &Path, on: OnBytes) -> Result<PathBuf> {
+pub fn fetch(
+    release: &Release,
+    settings: &Settings,
+    dest_dir: &Path,
+    on: OnBytes,
+) -> Result<PathBuf> {
     std::fs::create_dir_all(dest_dir)?;
     let dest = dest_dir.join(format!("download-{}.zip", release.version));
     let mut file = std::fs::File::create(&dest)?;
     let token = settings.github_token.as_deref();
     let (got, expected) = match &release.download {
-        Download::GithubAsset { api_url, sha256, .. } => {
+        Download::GithubAsset {
+            api_url, sha256, ..
+        } => {
             let mut resp = gh_get(api_url, token, "application/octet-stream")?;
             let total = resp.content_length();
-            (copy_hashing(&mut resp, &mut file, total, on)?, sha256.clone())
+            (
+                copy_hashing(&mut resp, &mut file, total, on)?,
+                sha256.clone(),
+            )
         }
         Download::GithubZipball { url } => {
             let mut resp = gh_get(url, token, "application/vnd.github+json")?;
@@ -263,18 +336,24 @@ pub fn fetch(release: &Release, settings: &Settings, dest_dir: &Path, on: OnByte
             (copy_hashing(&mut resp, &mut file, total, on)?, None)
         }
         Download::DropboxFile { path, sha256 } => {
-            let mut src = std::fs::File::open(path).with_context(|| {
-                format!("{path} is missing. Is Dropbox still syncing it?")
-            })?;
+            let mut src = std::fs::File::open(path)
+                .with_context(|| format!("{path} is missing. Is Dropbox still syncing it?"))?;
             let total = src.metadata().ok().map(|m| m.len());
-            (copy_hashing(&mut src, &mut file, total, on)?, sha256.clone())
+            (
+                copy_hashing(&mut src, &mut file, total, on)?,
+                sha256.clone(),
+            )
         }
     };
     file.sync_all()?;
     if let Some(want) = expected {
         if !want.eq_ignore_ascii_case(&got) {
             let _ = std::fs::remove_file(&dest);
-            bail!("checksum mismatch for {} {}: the download is incomplete or changed", release.tag, release.version);
+            bail!(
+                "checksum mismatch for {} {}: the download is incomplete or changed",
+                release.tag,
+                release.version
+            );
         }
     }
     Ok(dest)
@@ -320,7 +399,10 @@ mod tests {
         let rels = list_releases(&tool, &s).unwrap();
         assert_eq!(rels[0].version, "0.2.0");
         let seen = std::sync::Mutex::new(Vec::new());
-        let got = fetch(&rels[1], &s, &tmp.join("dl"), &|d, t| seen.lock().unwrap().push((d, t))).unwrap();
+        let got = fetch(&rels[1], &s, &tmp.join("dl"), &|d, t| {
+            seen.lock().unwrap().push((d, t))
+        })
+        .unwrap();
         assert_eq!(std::fs::read(got).unwrap(), b"hello");
         // the bar's input: starts at 0 and ends at the file's size, which a Dropbox copy knows up front
         assert_eq!(seen.lock().unwrap().first(), Some(&(0, Some(5))));
@@ -365,6 +447,26 @@ pub fn probe_repo(repo: &str, token: Option<&str>) -> RepoAccess {
                 .and_then(|v| v.to_str().ok())
                 .map(str::to_string),
         },
-        Err(e) => RepoAccess { status: None, error: Some(format!("{e}")), token_expires: None },
+        Err(e) => RepoAccess {
+            status: None,
+            error: Some(format!("{e}")),
+            token_expires: None,
+        },
+    }
+}
+
+#[cfg(test)]
+mod unreachable_tests {
+    use super::*;
+
+    #[test]
+    fn an_unresolvable_host_gives_the_plain_offline_message() {
+        let e = reqwest::blocking::Client::new()
+            .get("https://nonexistent.invalid/")
+            .send()
+            .unwrap_err();
+        let msg = unreachable_message(&e).expect("connect error");
+        assert!(msg.contains("seems to be offline"), "{msg}");
+        assert!(!msg.contains("http"), "{msg}");
     }
 }

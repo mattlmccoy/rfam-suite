@@ -17,7 +17,12 @@ pub fn listeners(port: u16) -> Vec<u32> {
             .args(["-nP", "-t", &format!("-iTCP:{port}"), "-sTCP:LISTEN"])
             .output();
         let mut v: Vec<u32> = out
-            .map(|o| String::from_utf8_lossy(&o.stdout).lines().filter_map(|l| l.trim().parse().ok()).collect())
+            .map(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .lines()
+                    .filter_map(|l| l.trim().parse().ok())
+                    .collect()
+            })
             .unwrap_or_default();
         v.sort();
         v.dedup();
@@ -40,9 +45,11 @@ fn parse_netstat(text: &str, port: u16) -> Vec<u32> {
     text.lines()
         .filter_map(|l| {
             let f: Vec<&str> = l.split_whitespace().collect();
-            (f.len() >= 5 && f[3] == "LISTENING" && f[1].rsplit(':').next() == Some(&port.to_string()))
-                .then(|| f[4].parse().ok())
-                .flatten()
+            (f.len() >= 5
+                && f[3] == "LISTENING"
+                && f[1].rsplit(':').next() == Some(&port.to_string()))
+            .then(|| f[4].parse().ok())
+            .flatten()
         })
         .collect()
 }
@@ -75,7 +82,10 @@ pub fn launch_agent(pid: u32) -> Option<(String, u32)> {
 fn parent(pid: u32) -> Option<u32> {
     #[cfg(unix)]
     {
-        let out = Command::new("ps").args(["-o", "ppid=", "-p", &pid.to_string()]).output().ok()?;
+        let out = Command::new("ps")
+            .args(["-o", "ppid=", "-p", &pid.to_string()])
+            .output()
+            .ok()?;
         String::from_utf8_lossy(&out.stdout).trim().parse().ok()
     }
     #[cfg(not(unix))]
@@ -113,7 +123,8 @@ fn kill(pid: u32, grace: Duration) {
     }
     #[cfg(windows)]
     {
-        let _ = hide_console(Command::new("taskkill").args(["/PID", &pid.to_string(), "/T"])).output();
+        let _ =
+            hide_console(Command::new("taskkill").args(["/PID", &pid.to_string(), "/T"])).output();
     }
     let t = Instant::now();
     while t.elapsed() < grace && alive(pid) {
@@ -126,7 +137,9 @@ fn kill(pid: u32, grace: Duration) {
         }
         #[cfg(windows)]
         {
-            let _ = hide_console(Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"])).output();
+            let _ =
+                hide_console(Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]))
+                    .output();
         }
     }
 }
@@ -147,8 +160,12 @@ pub fn stop_external(port: u16) -> Result<String> {
             #[cfg(not(unix))]
             let uid = 0;
             let target = format!("gui/{uid}/{label}");
-            let _ = Command::new("launchctl").args(["disable", &target]).output();
-            let out = Command::new("launchctl").args(["bootout", &target]).output()?;
+            let _ = Command::new("launchctl")
+                .args(["disable", &target])
+                .output();
+            let out = Command::new("launchctl")
+                .args(["bootout", &target])
+                .output()?;
             // bootout ends the whole service; make sure the server itself is gone too.
             let t = Instant::now();
             while t.elapsed() < Duration::from_secs(8) && (alive(agent_pid) || alive(pid)) {
@@ -188,14 +205,20 @@ mod tests {
     #[test]
     fn finds_the_launch_agent_for_a_pid() {
         let list = "PID\tStatus\tLabel\n-\t0\tcom.apple.x\n812\t0\tio.github.mattlmccoy.flir-research-interface\n";
-        assert_eq!(parse_launchctl_list(list, 812).as_deref(), Some("io.github.mattlmccoy.flir-research-interface"));
+        assert_eq!(
+            parse_launchctl_list(list, 812).as_deref(),
+            Some("io.github.mattlmccoy.flir-research-interface")
+        );
         assert_eq!(parse_launchctl_list(list, 81), None);
     }
 
     #[cfg(unix)]
     #[test]
     fn finds_the_parent_process() {
-        assert_eq!(parent(std::process::id()), Some(unsafe { libc::getppid() } as u32));
+        assert_eq!(
+            parent(std::process::id()),
+            Some(unsafe { libc::getppid() } as u32)
+        );
     }
 
     #[test]
@@ -214,7 +237,10 @@ mod live {
     #[test]
     #[ignore]
     fn external_live_stops_a_server_started_by_hand() {
-        let mut child = Command::new("python3").args(["-m", "http.server", "8796", "--bind", "127.0.0.1"]).spawn().unwrap();
+        let mut child = Command::new("python3")
+            .args(["-m", "http.server", "8796", "--bind", "127.0.0.1"])
+            .spawn()
+            .unwrap();
         let t = Instant::now();
         while listeners(8796).is_empty() && t.elapsed() < Duration::from_secs(10) {
             std::thread::sleep(Duration::from_millis(200));

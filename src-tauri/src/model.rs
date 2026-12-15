@@ -276,14 +276,29 @@ mod tests {
         ids.dedup();
         assert_eq!(n, ids.len());
         for t in &c.tools {
-            assert!(c.steps.iter().any(|s| s.id == t.step), "{} has unknown step", t.id);
+            assert!(
+                c.steps.iter().any(|s| s.id == t.step),
+                "{} has unknown step",
+                t.id
+            );
             match t.kind {
                 Kind::Operator => assert!(t.run.is_some(), "{} needs run", t.id),
                 Kind::Link => assert!(t.url.is_some(), "{} needs url", t.id),
                 Kind::Page => {
                     let parent = c.tools.iter().find(|p| Some(&p.id) == t.page_of.as_ref());
-                    assert!(parent.map(|p| p.kind == Kind::Operator).unwrap_or(false), "{} needs page_of an operator", t.id);
-                    assert!(t.url.as_deref().map(|u| u.starts_with('/')).unwrap_or(false), "{} needs a /path url", t.id);
+                    assert!(
+                        parent.map(|p| p.kind == Kind::Operator).unwrap_or(false),
+                        "{} needs page_of an operator",
+                        t.id
+                    );
+                    assert!(
+                        t.url
+                            .as_deref()
+                            .map(|u| u.starts_with('/'))
+                            .unwrap_or(false),
+                        "{} needs a /path url",
+                        t.id
+                    );
                 }
             }
         }
@@ -293,10 +308,19 @@ mod tests {
     fn a_release_manifest_keeps_the_catalog_pyspin_search_and_repair() {
         // Captured from FLIR 0.4.74's release: its "Install PySpin" step has no `find` or
         // `repair_check`, so the suite never looked for the wheel nor repaired it on start.
-        let m: Tool = serde_json::from_str(include_str!("../testdata/flir-0.4.74-rfam-tool.json")).unwrap();
-        let cat = builtin_catalog().tools.into_iter().find(|t| t.id == "flir").unwrap();
+        let m: Tool =
+            serde_json::from_str(include_str!("../testdata/flir-0.4.74-rfam-tool.json")).unwrap();
+        let cat = builtin_catalog()
+            .tools
+            .into_iter()
+            .find(|t| t.id == "flir")
+            .unwrap();
         let t = cat.with_installed_manifest(&m);
-        let step = t.post_install.iter().find(|s| s.label == "Install PySpin").unwrap();
+        let step = t
+            .post_install
+            .iter()
+            .find(|s| s.label == "Install PySpin")
+            .unwrap();
         assert_eq!(step.find.as_deref(), Some("pyspin"));
         assert!(step.repair_check.is_some());
     }

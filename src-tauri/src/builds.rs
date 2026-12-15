@@ -65,7 +65,12 @@ pub fn list_in(root: &Path) -> Vec<Build> {
         .filter(|e| e.path().extension().and_then(|x| x.to_str()) == Some("json"))
         .filter_map(|e| {
             let b: Build = serde_json::from_slice(&std::fs::read(e.path()).ok()?).ok()?;
-            Some((e.metadata().and_then(|m| m.created().or_else(|_| m.modified())).ok()?, b))
+            Some((
+                e.metadata()
+                    .and_then(|m| m.created().or_else(|_| m.modified()))
+                    .ok()?,
+                b,
+            ))
         })
         .collect();
     v.sort_by(|a, b| b.0.cmp(&a.0));
@@ -74,7 +79,8 @@ pub fn list_in(root: &Path) -> Vec<Build> {
 
 pub fn load_in(root: &Path, id: &str) -> Result<Build> {
     let p = file(root, id)?;
-    serde_json::from_slice(&std::fs::read(&p).map_err(|e| anyhow!("build {id}: {e}"))?).map_err(|e| anyhow!("build {id}: {e}"))
+    serde_json::from_slice(&std::fs::read(&p).map_err(|e| anyhow!("build {id}: {e}"))?)
+        .map_err(|e| anyhow!("build {id}: {e}"))
 }
 
 pub fn save_in(root: &Path, b: &Build) -> Result<()> {
@@ -106,10 +112,21 @@ pub fn create_in(root: &Path, part: &str, note: Option<String>) -> Result<Build>
 }
 
 fn step_mut<'a>(b: &'a mut Build, step: &str) -> Result<&'a mut Step> {
-    let i = STEPS.iter().position(|s| *s == step).ok_or_else(|| anyhow!("unknown step {step}"))?;
+    let i = STEPS
+        .iter()
+        .position(|s| *s == step)
+        .ok_or_else(|| anyhow!("unknown step {step}"))?;
     if !b.steps.iter().any(|s| s.step == step) {
-        b.steps.push(Step { step: step.into(), tool: STEP_TOOLS[i].into(), state: "empty".into(), title: String::new(), when: None, items: vec![] });
-        b.steps.sort_by_key(|s| STEPS.iter().position(|x| *x == s.step));
+        b.steps.push(Step {
+            step: step.into(),
+            tool: STEP_TOOLS[i].into(),
+            state: "empty".into(),
+            title: String::new(),
+            when: None,
+            items: vec![],
+        });
+        b.steps
+            .sort_by_key(|s| STEPS.iter().position(|x| *x == s.step));
     }
     Ok(b.steps.iter_mut().find(|s| s.step == step).unwrap())
 }
@@ -118,16 +135,37 @@ fn step_mut<'a>(b: &'a mut Build, step: &str) -> Result<&'a mut Step> {
 pub fn link_in(root: &Path, id: &str, step: &str, label: &str, path: &str) -> Result<Build> {
     let mut b = load_in(root, id)?;
     let p = Path::new(path);
-    let kind = if p.is_dir() { "folder" } else if p.is_file() { "file" } else { bail!("{path} doesn't exist") };
+    let kind = if p.is_dir() {
+        "folder"
+    } else if p.is_file() {
+        "file"
+    } else {
+        bail!("{path} doesn't exist")
+    };
     let s = step_mut(&mut b, step)?;
-    let label = if label.trim().is_empty() { if kind == "folder" { "Folder" } else { "File" } } else { label.trim() };
-    s.items.push(Item { label: label.into(), value: path.into(), kind: kind.into() });
+    let label = if label.trim().is_empty() {
+        if kind == "folder" {
+            "Folder"
+        } else {
+            "File"
+        }
+    } else {
+        label.trim()
+    };
+    s.items.push(Item {
+        label: label.into(),
+        value: path.into(),
+        kind: kind.into(),
+    });
     if s.state == "empty" || s.state == "next" {
         s.state = "done".into();
         s.when = Some(now_label());
     }
     if s.title.is_empty() {
-        s.title = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        s.title = p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
     }
     save_in(root, &b)?;
     Ok(b)
@@ -161,7 +199,12 @@ pub fn export_in(root: &Path, id: &str, dest: &Path) -> Result<PathBuf> {
         match s {
             None => md += "Not done.\n",
             Some(s) => {
-                md += &format!("{} {} {}\n\n", s.state, s.title, s.when.clone().unwrap_or_default());
+                md += &format!(
+                    "{} {} {}\n\n",
+                    s.state,
+                    s.title,
+                    s.when.clone().unwrap_or_default()
+                );
                 for it in &s.items {
                     md += &format!("- {}: {}\n", it.label, it.value);
                 }
@@ -189,11 +232,20 @@ mod tests {
         std::fs::create_dir_all(&run).unwrap();
         let got = link_in(&root, &b.id, "simulate", "", run.to_str().unwrap()).unwrap();
         let s = &got.steps[0];
-        assert_eq!((s.state.as_str(), s.title.as_str(), s.items[0].kind.as_str()), ("done", "run1", "folder"));
+        assert_eq!(
+            (s.state.as_str(), s.title.as_str(), s.items[0].kind.as_str()),
+            ("done", "run1", "folder")
+        );
         assert!(link_in(&root, &b.id, "simulate", "", "/no/such/path").is_err());
         assert!(link_in(&root, &b.id, "bake", "", run.to_str().unwrap()).is_err());
         let got = set_step_in(&root, &b.id, "print", "running", "Layer 3 of 10").unwrap();
-        assert_eq!(got.steps.iter().map(|s| s.step.as_str()).collect::<Vec<_>>(), vec!["simulate", "print"]);
+        assert_eq!(
+            got.steps
+                .iter()
+                .map(|s| s.step.as_str())
+                .collect::<Vec<_>>(),
+            vec!["simulate", "print"]
+        );
         assert_eq!(list_in(&root).len(), 2);
         let out = root.join("out");
         std::fs::create_dir_all(&out).unwrap();

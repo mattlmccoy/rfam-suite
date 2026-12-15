@@ -32,19 +32,40 @@ fn candidates() -> Vec<PathBuf> {
         }
         for (app, bin) in apps {
             for r in &roots {
-                v.push(r.join(format!("{app}.app")).join("Contents/MacOS").join(bin));
+                v.push(
+                    r.join(format!("{app}.app"))
+                        .join("Contents/MacOS")
+                        .join(bin),
+                );
             }
         }
     } else if cfg!(windows) {
         let env = |k: &str| std::env::var_os(k).map(PathBuf::from);
-        for base in [env("ProgramFiles"), env("ProgramFiles(x86)"), env("LOCALAPPDATA")].into_iter().flatten() {
+        for base in [
+            env("ProgramFiles"),
+            env("ProgramFiles(x86)"),
+            env("LOCALAPPDATA"),
+        ]
+        .into_iter()
+        .flatten()
+        {
             v.push(base.join(r"Google\Chrome\Application\chrome.exe"));
         }
-        for base in [env("ProgramFiles(x86)"), env("ProgramFiles")].into_iter().flatten() {
+        for base in [env("ProgramFiles(x86)"), env("ProgramFiles")]
+            .into_iter()
+            .flatten()
+        {
             v.push(base.join(r"Microsoft\Edge\Application\msedge.exe"));
         }
     } else {
-        for name in ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"] {
+        for name in [
+            "google-chrome",
+            "google-chrome-stable",
+            "chromium",
+            "chromium-browser",
+            "microsoft-edge",
+            "brave-browser",
+        ] {
             if let Some(path) = std::env::var_os("PATH") {
                 for dir in std::env::split_paths(&path) {
                     v.push(dir.join(name));
@@ -133,7 +154,11 @@ pub fn same_page(url: &str, target: &str, strict: bool) -> bool {
     let page = |u: &str| -> String {
         let u = u.split(['#', '?']).next().unwrap_or(u);
         let rest = u.get(scope.len()..).unwrap_or("");
-        if rest.is_empty() || rest == "index.html" { String::new() } else { rest.to_string() }
+        if rest.is_empty() || rest == "index.html" {
+            String::new()
+        } else {
+            rest.to_string()
+        }
     };
     page(url) == page(target)
 }
@@ -202,7 +227,11 @@ fn spawn_app_window(browser: &Path, url: &str) -> std::io::Result<bool> {
     cmd.args(app_args(url, &profile))
         .arg(format!("--remote-debugging-port={DEBUG_PORT}"))
         // Extra flags for testing (e.g. --no-sandbox when running as root in a container).
-        .args(std::env::var("RFAM_SUITE_CHROME_ARGS").unwrap_or_default().split_whitespace())
+        .args(
+            std::env::var("RFAM_SUITE_CHROME_ARGS")
+                .unwrap_or_default()
+                .split_whitespace(),
+        )
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -230,11 +259,23 @@ mod tests {
         let slicer = "http://127.0.0.1:8765/";
         let rip = "http://127.0.0.1:8765/rip.html";
         assert!(same_page(slicer, "http://127.0.0.1:8765/", true));
-        assert!(same_page(slicer, "http://127.0.0.1:8765/index.html#x", true));
-        assert!(same_page(slicer, "http://127.0.0.1:8765/?open=%2Fa.stl", true));
+        assert!(same_page(
+            slicer,
+            "http://127.0.0.1:8765/index.html#x",
+            true
+        ));
+        assert!(same_page(
+            slicer,
+            "http://127.0.0.1:8765/?open=%2Fa.stl",
+            true
+        ));
         assert!(!same_page(slicer, rip, true));
         assert!(!same_page(rip, "http://127.0.0.1:8765/", true));
-        assert!(same_page(rip, "http://127.0.0.1:8765/rip.html?open=x", true));
+        assert!(same_page(
+            rip,
+            "http://127.0.0.1:8765/rip.html?open=x",
+            true
+        ));
         assert!(same_page(slicer, rip, false));
         assert!(!same_page(slicer, "http://127.0.0.1:8020/", false));
     }
@@ -255,11 +296,23 @@ mod tests {
 
     #[test]
     fn scopes_keep_tools_apart() {
-        assert_eq!(url_scope("http://127.0.0.1:8020/"), "http://127.0.0.1:8020/");
+        assert_eq!(
+            url_scope("http://127.0.0.1:8020/"),
+            "http://127.0.0.1:8020/"
+        );
         assert_eq!(url_scope("http://127.0.0.1:8020"), "http://127.0.0.1:8020/");
-        assert_eq!(url_scope("https://mattlmccoy.github.io/ids-gui/"), "https://mattlmccoy.github.io/ids-gui/");
-        assert_eq!(url_scope("https://mattlmccoy.github.io/nanovna-web/#/sweep"), "https://mattlmccoy.github.io/nanovna-web/");
-        assert_ne!(url_scope("https://mattlmccoy.github.io/ids-gui/"), url_scope("https://mattlmccoy.github.io/nanovna-web/"));
+        assert_eq!(
+            url_scope("https://mattlmccoy.github.io/ids-gui/"),
+            "https://mattlmccoy.github.io/ids-gui/"
+        );
+        assert_eq!(
+            url_scope("https://mattlmccoy.github.io/nanovna-web/#/sweep"),
+            "https://mattlmccoy.github.io/nanovna-web/"
+        );
+        assert_ne!(
+            url_scope("https://mattlmccoy.github.io/ids-gui/"),
+            url_scope("https://mattlmccoy.github.io/nanovna-web/")
+        );
     }
 
     #[test]
@@ -279,20 +332,38 @@ mod live {
         let chrome = PathBuf::from(std::env::var("RFAM_TEST_CHROME").expect("RFAM_TEST_CHROME"));
         let url = std::env::var("RFAM_TEST_URL").unwrap_or("http://127.0.0.1:8799/".into());
         let pages = || -> usize {
-            let l: Vec<Target> = client().get(format!("http://127.0.0.1:{DEBUG_PORT}/json/list")).send().unwrap().json().unwrap();
-            l.iter().filter(|t| t.kind == "page" || t.kind == "app").count()
+            let l: Vec<Target> = client()
+                .get(format!("http://127.0.0.1:{DEBUG_PORT}/json/list"))
+                .send()
+                .unwrap()
+                .json()
+                .unwrap();
+            l.iter()
+                .filter(|t| t.kind == "page" || t.kind == "app")
+                .count()
         };
-        assert!(!open_app_window(&chrome, &url).unwrap(), "first launch opens a window");
+        assert!(
+            !open_app_window(&chrome, &url).unwrap(),
+            "first launch opens a window"
+        );
         for _ in 0..50 {
-            if find_window(&url, false).ok().flatten().is_some() { break; }
+            if find_window(&url, false).ok().flatten().is_some() {
+                break;
+            }
             std::thread::sleep(std::time::Duration::from_millis(200));
         }
         assert_eq!(pages(), 1);
-        assert!(open_app_window(&chrome, &url).unwrap(), "second launch reuses it");
+        assert!(
+            open_app_window(&chrome, &url).unwrap(),
+            "second launch reuses it"
+        );
         std::thread::sleep(std::time::Duration::from_millis(800));
         assert_eq!(pages(), 1, "still one window");
         let other = url.replace("8799", "8798");
-        assert!(!open_app_window(&chrome, &other).unwrap(), "another tool gets its own window");
+        assert!(
+            !open_app_window(&chrome, &other).unwrap(),
+            "another tool gets its own window"
+        );
         std::thread::sleep(std::time::Duration::from_millis(1500));
         assert_eq!(pages(), 2);
     }
