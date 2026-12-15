@@ -50,7 +50,9 @@ pub const STAGE_ENV: &str = "env";
 pub const STAGE_STEPS: &str = "steps";
 
 pub fn progress_line(stage: &str, frac: Option<f64>) -> String {
-    let f = frac.map(|f| format!("{:.3}", f.clamp(0.0, 1.0))).unwrap_or_else(|| "-".into());
+    let f = frac
+        .map(|f| format!("{:.3}", f.clamp(0.0, 1.0)))
+        .unwrap_or_else(|| "-".into());
     format!("{PROGRESS_MARK}{stage}{PROGRESS_MARK}{f}")
 }
 
@@ -61,7 +63,9 @@ impl Throttle {
         Throttle(std::sync::Mutex::new(-1))
     }
     pub fn send(&self, log: Log, stage: &str, frac: Option<f64>) {
-        let pct = frac.map(|f| (f.clamp(0.0, 1.0) * 100.0).floor() as i64).unwrap_or(-2);
+        let pct = frac
+            .map(|f| (f.clamp(0.0, 1.0) * 100.0).floor() as i64)
+            .unwrap_or(-2);
         let mut last = self.0.lock().unwrap();
         if *last != pct {
             *last = pct;
@@ -149,9 +153,7 @@ pub fn ensure_uv(log: Log) -> Result<PathBuf> {
     }
     let own = paths::bin_dir().join(uv_name());
     let (target, ext) = uv_target().ok_or_else(|| anyhow!("no uv build for this computer"))?;
-    let url = format!(
-        "https://github.com/astral-sh/uv/releases/latest/download/uv-{target}.{ext}"
-    );
+    let url = format!("https://github.com/astral-sh/uv/releases/latest/download/uv-{target}.{ext}");
     log(&format!("Downloading uv from {url}"));
     let bytes = reqwest::blocking::Client::builder()
         .user_agent("rfam-suite")
@@ -212,7 +214,12 @@ pub fn extract_zip(zip_path: &Path, dest: &Path, strip_single_root: bool) -> Res
 }
 
 /// extract_zip, calling `on(entries done, entries total)` as it goes.
-pub fn extract_zip_with(zip_path: &Path, dest: &Path, strip_single_root: bool, on: &dyn Fn(usize, usize)) -> Result<()> {
+pub fn extract_zip_with(
+    zip_path: &Path,
+    dest: &Path,
+    strip_single_root: bool,
+    on: &dyn Fn(usize, usize),
+) -> Result<()> {
     let mut zip = zip::ZipArchive::new(std::fs::File::open(zip_path)?)
         .with_context(|| format!("{} is not a zip archive", zip_path.display()))?;
     let mut roots = std::collections::BTreeSet::new();
@@ -229,7 +236,12 @@ pub fn extract_zip_with(zip_path: &Path, dest: &Path, strip_single_root: bool, o
         // Only strip when that single root is a folder, not a lone file.
         let mut any_nested = false;
         for i in 0..zip.len() {
-            if zip.by_index(i)?.enclosed_name().map(|p| p.components().count() > 1) == Some(true) {
+            if zip
+                .by_index(i)?
+                .enclosed_name()
+                .map(|p| p.components().count() > 1)
+                == Some(true)
+            {
                 any_nested = true;
                 break;
             }
@@ -242,7 +254,11 @@ pub fn extract_zip_with(zip_path: &Path, dest: &Path, strip_single_root: bool, o
         on(i, total);
         let mut f = zip.by_index(i)?;
         let rel = f.enclosed_name().unwrap();
-        let rel: PathBuf = if strip { rel.components().skip(1).collect() } else { rel };
+        let rel: PathBuf = if strip {
+            rel.components().skip(1).collect()
+        } else {
+            rel
+        };
         if rel.as_os_str().is_empty() {
             continue;
         }
@@ -284,7 +300,10 @@ pub fn venv_dir(tool: &Tool, root: &Path) -> PathBuf {
         .flatten()
         .map(|e| e.path())
         .filter(|p| {
-            p.file_name().and_then(|n| n.to_str()).map(|n| n.starts_with(".venv") || n.starts_with("venv")).unwrap_or(false)
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .map(|n| n.starts_with(".venv") || n.starts_with("venv"))
+                .unwrap_or(false)
                 && venv_python(p).is_file()
         })
         .collect();
@@ -346,19 +365,33 @@ pub fn prepare_env(tool: &Tool, root: &Path, log: Log) -> Result<()> {
             continue;
         }
         let venv = root.join(&env.dir);
-        log(&format!("Setting up {} (Python {})...", env.dir, env.python));
+        log(&format!(
+            "Setting up {} (Python {})...",
+            env.dir, env.python
+        ));
         let mut cmd = Command::new(&uv);
         cmd.arg("venv").arg(&venv).arg("--python").arg(&env.python);
         run_logged(&mut cmd, log)?;
         let mut cmd = Command::new(&uv);
-        cmd.arg("pip").arg("install").arg("--python").arg(venv_python(&venv)).arg("-r").arg(&req);
+        cmd.arg("pip")
+            .arg("install")
+            .arg("--python")
+            .arg(venv_python(&venv))
+            .arg("-r")
+            .arg(&req);
         run_logged(&mut cmd, log)?;
     }
     Ok(())
 }
 
 /// Replace `{port}`, `{data}`, `{install}`, `{uv}`, `{venv_python}`, `{setting:KEY}`.
-pub fn expand(arg: &str, tool: &Tool, root: &Path, settings: &Settings, uv: Option<&Path>) -> String {
+pub fn expand(
+    arg: &str,
+    tool: &Tool,
+    root: &Path,
+    settings: &Settings,
+    uv: Option<&Path>,
+) -> String {
     let ts = settings.tool(&tool.id);
     let mut s = arg.to_string();
     if let Some(run) = &tool.run {
@@ -374,7 +407,9 @@ pub fn expand(arg: &str, tool: &Tool, root: &Path, settings: &Settings, uv: Opti
         s = s.replace("{uv}", &uv.to_string_lossy());
     }
     while let Some(start) = s.find("{setting:") {
-        let Some(end) = s[start..].find('}') else { break };
+        let Some(end) = s[start..].find('}') else {
+            break;
+        };
         let key = &s[start + 9..start + end];
         let val = ts.values.get(key).cloned().unwrap_or_default();
         s.replace_range(start..start + end + 1, &val);
@@ -413,12 +448,17 @@ pub fn repair_before_start(tool: &Tool, root: &Path, settings: &Settings, log: L
     let tried = TRIED.get_or_init(Default::default);
     let mut labels = Vec::new();
     for step in &tool.post_install {
-        let Some(check) = step.repair_check.as_ref().filter(|c| !c.is_empty()) else { continue };
+        let Some(check) = step.repair_check.as_ref().filter(|c| !c.is_empty()) else {
+            continue;
+        };
         let key = format!("{}|{}|{}", tool.id, root.display(), step.label);
         if tried.lock().contains(&key) {
             continue;
         }
-        let argv: Vec<String> = check.iter().map(|a| expand(a, tool, root, settings, None)).collect();
+        let argv: Vec<String> = check
+            .iter()
+            .map(|a| expand(a, tool, root, settings, None))
+            .collect();
         let prog = resolve_program(tool, root, &argv[0]);
         let ok = hide_console(Command::new(prog).args(&argv[1..]).current_dir(root))
             .output()
@@ -454,12 +494,23 @@ enum Pick<'a> {
 pub fn steps_for_settings(tool: &Tool, keys: &[String]) -> Vec<String> {
     tool.post_install
         .iter()
-        .filter(|s| s.when_setting.as_ref().map(|k| keys.contains(k)).unwrap_or(false))
+        .filter(|s| {
+            s.when_setting
+                .as_ref()
+                .map(|k| keys.contains(k))
+                .unwrap_or(false)
+        })
         .map(|s| s.label.clone())
         .collect()
 }
 
-pub fn run_setting_steps(tool: &Tool, root: &Path, settings: &Settings, keys: &[String], log: Log) -> Result<()> {
+pub fn run_setting_steps(
+    tool: &Tool,
+    root: &Path,
+    settings: &Settings,
+    keys: &[String],
+    log: Log,
+) -> Result<()> {
     run_steps(tool, root, settings, Pick::Settings(keys), log)
 }
 
@@ -475,7 +526,11 @@ fn run_steps(tool: &Tool, root: &Path, settings: &Settings, pick: Pick, log: Log
     for step in &tool.post_install {
         let picked = match pick {
             Pick::All => true,
-            Pick::Settings(keys) => step.when_setting.as_ref().map(|k| keys.contains(k)).unwrap_or(false),
+            Pick::Settings(keys) => step
+                .when_setting
+                .as_ref()
+                .map(|k| keys.contains(k))
+                .unwrap_or(false),
             Pick::Labels(labels) => labels.contains(&step.label),
         };
         if !picked {
@@ -483,7 +538,11 @@ fn run_steps(tool: &Tool, root: &Path, settings: &Settings, pick: Pick, log: Log
         }
         let mut found: Option<(String, String)> = None;
         if let Some(key) = &step.when_setting {
-            let value = ts.values.get(key).map(|v| v.trim().to_string()).unwrap_or_default();
+            let value = ts
+                .values
+                .get(key)
+                .map(|v| v.trim().to_string())
+                .unwrap_or_default();
             if step.find.as_deref() == Some("pyspin") {
                 match crate::pyspin::resolve(Some(&value), &|m| log(m)) {
                     Ok(Some(p)) => found = Some((key.clone(), p.to_string_lossy().to_string())),
@@ -521,7 +580,9 @@ fn run_steps(tool: &Tool, root: &Path, settings: &Settings, pick: Pick, log: Log
             .map(|a| expand(&a, tool, root, settings, uv.as_deref()))
             .collect();
         let mut cmd = Command::new(resolve_program(tool, root, &argv[0]));
-        cmd.args(&argv[1..]).current_dir(root).envs(crate::runner::PYTHON_ENV);
+        cmd.args(&argv[1..])
+            .current_dir(root)
+            .envs(crate::runner::PYTHON_ENV);
         match run_logged(&mut cmd, log) {
             Ok(()) => {}
             // A step the person asked for by changing its setting must say when it fails.
@@ -630,26 +691,48 @@ pub fn effective_tool(catalog_tool: &Tool, settings: &Settings) -> Tool {
 }
 
 /// Download and fully prepare `release` in its own folder. Does not make it current.
-pub fn install_release(catalog_tool: &Tool, release: &Release, settings: &Settings, log: Log) -> Result<()> {
+pub fn install_release(
+    catalog_tool: &Tool,
+    release: &Release,
+    settings: &Settings,
+    log: Log,
+) -> Result<()> {
     let id = &catalog_tool.id;
     let final_dir = paths::version_dir(id, &release.version);
     let mut state = ToolState::load(id);
     if final_dir.is_dir() && state.installed.contains(&release.version) {
-        log(&format!("{} {} is already installed", catalog_tool.name, release.version));
+        log(&format!(
+            "{} {} is already installed",
+            catalog_tool.name, release.version
+        ));
         return Ok(());
     }
     // Prepared in its final folder: until it is recorded in state.installed it is never run,
     // and a failed attempt is wiped here and on the next try.
     let _ = std::fs::remove_dir_all(&final_dir);
 
-    log(&format!("Downloading {} {}", catalog_tool.name, release.version));
+    log(&format!(
+        "Downloading {} {}",
+        catalog_tool.name, release.version
+    ));
     let bar = Throttle::new();
-    let zip = sources::fetch(release, settings, &paths::downloads_dir(), &|done, total| {
-        bar.send(log, STAGE_DOWNLOAD, total.filter(|t| *t > 0).map(|t| done as f64 / t as f64));
-    })?;
+    let zip = sources::fetch(
+        release,
+        settings,
+        &paths::downloads_dir(),
+        &|done, total| {
+            bar.send(
+                log,
+                STAGE_DOWNLOAD,
+                total.filter(|t| *t > 0).map(|t| done as f64 / t as f64),
+            );
+        },
+    )?;
     log("Unpacking");
     let bar = Throttle::new();
-    let res = extract_zip_with(&zip, &final_dir, true, &|i, n| bar.send(log, STAGE_UNPACK, Some(i as f64 / n.max(1) as f64)));
+    let res = extract_zip_with(&zip, &final_dir, true, &|i, n| {
+        bar.send(log, STAGE_UNPACK, Some(i as f64 / n.max(1) as f64))
+    });
     let _ = std::fs::remove_file(&zip);
     res?;
 
@@ -674,7 +757,10 @@ pub fn install_release(catalog_tool: &Tool, release: &Release, settings: &Settin
     state.installed.retain(|v| v != &release.version);
     state.installed.push(release.version.clone());
     state.save(id)?;
-    log(&format!("{} {} installed", catalog_tool.name, release.version));
+    log(&format!(
+        "{} {} installed",
+        catalog_tool.name, release.version
+    ));
     Ok(())
 }
 
@@ -695,7 +781,10 @@ pub fn activate(id: &str, version: &str) -> Result<()> {
 
 pub fn rollback(id: &str) -> Result<String> {
     let mut st = ToolState::load(id);
-    let prev = st.previous.clone().ok_or_else(|| anyhow!("no earlier version to go back to"))?;
+    let prev = st
+        .previous
+        .clone()
+        .ok_or_else(|| anyhow!("no earlier version to go back to"))?;
     st.previous = st.current.take();
     st.current = Some(prev.clone());
     st.save(id)?;
@@ -705,7 +794,12 @@ pub fn rollback(id: &str) -> Result<String> {
 /// Remove old versions, keeping current, previous and KEEP_EXTRA more (newest first).
 fn prune(id: &str) -> Result<()> {
     let mut st = ToolState::load(id);
-    let mut keep: Vec<String> = st.current.iter().chain(st.previous.iter()).cloned().collect();
+    let mut keep: Vec<String> = st
+        .current
+        .iter()
+        .chain(st.previous.iter())
+        .cloned()
+        .collect();
     let mut others: Vec<String> = st
         .installed
         .iter()
@@ -731,7 +825,11 @@ mod venv_tests {
         let py = venv_python(&d.join(".venv312"));
         std::fs::create_dir_all(py.parent().unwrap()).unwrap();
         std::fs::write(&py, "").unwrap();
-        let t = crate::model::builtin_catalog().tools.into_iter().find(|t| t.id == "heatr").unwrap();
+        let t = crate::model::builtin_catalog()
+            .tools
+            .into_iter()
+            .find(|t| t.id == "heatr")
+            .unwrap();
         assert_eq!(venv_dir(&t, &d), d.join(".venv312"));
         std::fs::remove_dir_all(&d).unwrap();
     }
@@ -768,7 +866,8 @@ mod tests {
         let evil = d.join("evil.zip");
         {
             let mut w = zip::ZipWriter::new(std::fs::File::create(&evil).unwrap());
-            w.start_file("../escape.txt", zip::write::SimpleFileOptions::default()).unwrap();
+            w.start_file("../escape.txt", zip::write::SimpleFileOptions::default())
+                .unwrap();
             w.write_all(b"x").unwrap();
             w.finish().unwrap();
         }
@@ -795,9 +894,15 @@ mod tests {
         std::fs::write(data.join("sub/shipped.md"), b"user edit").unwrap();
         std::fs::write(data.join("run1.npz"), b"result").unwrap();
         ensure_data_links(&tool, &root, &settings).unwrap();
-        assert_eq!(std::fs::read(root.join("outputs_eqs/run1.npz")).unwrap(), b"result");
+        assert_eq!(
+            std::fs::read(root.join("outputs_eqs/run1.npz")).unwrap(),
+            b"result"
+        );
         // An existing result is never overwritten by what the release shipped.
-        assert_eq!(std::fs::read(data.join("sub/shipped.md")).unwrap(), b"user edit");
+        assert_eq!(
+            std::fs::read(data.join("sub/shipped.md")).unwrap(),
+            b"user edit"
+        );
         // Idempotent.
         ensure_data_links(&tool, &root, &settings).unwrap();
         let _ = std::fs::remove_dir_all(&base);
@@ -811,10 +916,17 @@ mod tests {
             .find(|t| t.id == "vpi")
             .unwrap();
         let mut s = Settings::default();
-        s.tools.entry("vpi".into()).or_default().values.insert("VPI_IP".into(), "192.168.0.2".into());
+        s.tools
+            .entry("vpi".into())
+            .or_default()
+            .values
+            .insert("VPI_IP".into(), "192.168.0.2".into());
         let r = Path::new("/x");
         assert_eq!(expand("{port}", &tool, r, &s, None), "8020");
-        assert_eq!(expand("--ip={setting:VPI_IP}", &tool, r, &s, None), "--ip=192.168.0.2");
+        assert_eq!(
+            expand("--ip={setting:VPI_IP}", &tool, r, &s, None),
+            "--ip=192.168.0.2"
+        );
         assert_eq!(expand("{setting:MISSING}", &tool, r, &s, None), "");
     }
 }
@@ -825,15 +937,34 @@ mod setting_steps_tests {
 
     #[test]
     fn a_changed_wheel_setting_selects_only_its_step() {
-        let t = crate::model::builtin_catalog().tools.into_iter().find(|t| t.id == "flir").unwrap();
+        let t = crate::model::builtin_catalog()
+            .tools
+            .into_iter()
+            .find(|t| t.id == "flir")
+            .unwrap();
         let mut t = t;
         t.post_install = vec![
-            crate::model::PostInstall { label: "Install PySpin".into(), argv: vec!["x".into()], optional: true,
-                                        when_setting: Some("PYSPIN_WHEEL".into()), find: None, repair_check: None },
-            crate::model::PostInstall { label: "Always".into(), argv: vec!["y".into()], optional: false,
-                                        when_setting: None, find: None, repair_check: None },
+            crate::model::PostInstall {
+                label: "Install PySpin".into(),
+                argv: vec!["x".into()],
+                optional: true,
+                when_setting: Some("PYSPIN_WHEEL".into()),
+                find: None,
+                repair_check: None,
+            },
+            crate::model::PostInstall {
+                label: "Always".into(),
+                argv: vec!["y".into()],
+                optional: false,
+                when_setting: None,
+                find: None,
+                repair_check: None,
+            },
         ];
-        assert_eq!(steps_for_settings(&t, &["PYSPIN_WHEEL".into()]), vec!["Install PySpin".to_string()]);
+        assert_eq!(
+            steps_for_settings(&t, &["PYSPIN_WHEEL".into()]),
+            vec!["Install PySpin".to_string()]
+        );
         assert!(steps_for_settings(&t, &["FRI_EXPERIMENTS_ROOT".into()]).is_empty());
         assert!(steps_for_settings(&t, &[]).is_empty());
     }
@@ -848,7 +979,11 @@ mod repair_tests {
         let root = std::env::temp_dir().join(format!("rfam-suite-repair-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        let mut t = crate::model::builtin_catalog().tools.into_iter().find(|t| t.id == "flir").unwrap();
+        let mut t = crate::model::builtin_catalog()
+            .tools
+            .into_iter()
+            .find(|t| t.id == "flir")
+            .unwrap();
         t.id = format!("repair-test-{}", std::process::id());
         t.post_install = vec![
             crate::model::PostInstall {
@@ -875,19 +1010,33 @@ mod repair_tests {
         let ran = std::fs::read_to_string(root.join("ran"))
             .unwrap_or_else(|e| panic!("step did not run ({e}); log: {:?}", seen.lock()));
         assert_eq!(ran.lines().count(), 1);
-        assert!(!root.join("other").exists(), "steps without a check never run at start");
+        assert!(
+            !root.join("other").exists(),
+            "steps without a check never run at start"
+        );
         // Still failing: not retried in the same session (no search on every start).
         repair_before_start(&t, &root, &s, &log);
-        assert_eq!(std::fs::read_to_string(root.join("ran")).unwrap().lines().count(), 1);
+        assert_eq!(
+            std::fs::read_to_string(root.join("ran"))
+                .unwrap()
+                .lines()
+                .count(),
+            1
+        );
     }
 
     #[test]
     fn a_passing_check_runs_nothing() {
-        let root = std::env::temp_dir().join(format!("rfam-suite-repair-ok-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("rfam-suite-repair-ok-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(root.join("ok"), "").unwrap();
-        let mut t = crate::model::builtin_catalog().tools.into_iter().find(|t| t.id == "flir").unwrap();
+        let mut t = crate::model::builtin_catalog()
+            .tools
+            .into_iter()
+            .find(|t| t.id == "flir")
+            .unwrap();
         t.post_install = vec![crate::model::PostInstall {
             label: "Fix".into(),
             argv: vec!["sh".into(), "-c".into(), "touch ran".into()],
@@ -902,9 +1051,20 @@ mod repair_tests {
 
     #[test]
     fn flir_catalog_repairs_pyspin_on_start() {
-        let t = crate::model::builtin_catalog().tools.into_iter().find(|t| t.id == "flir").unwrap();
-        let step = t.post_install.iter().find(|s| s.find.as_deref() == Some("pyspin")).unwrap();
-        assert_eq!(step.repair_check.as_deref().unwrap().join(" "), "python -c import PySpin");
+        let t = crate::model::builtin_catalog()
+            .tools
+            .into_iter()
+            .find(|t| t.id == "flir")
+            .unwrap();
+        let step = t
+            .post_install
+            .iter()
+            .find(|s| s.find.as_deref() == Some("pyspin"))
+            .unwrap();
+        assert_eq!(
+            step.repair_check.as_deref().unwrap().join(" "),
+            "python -c import PySpin"
+        );
     }
 }
 
@@ -914,9 +1074,15 @@ mod progress_tests {
 
     #[test]
     fn progress_lines_carry_stage_and_fraction() {
-        assert_eq!(progress_line(STAGE_DOWNLOAD, Some(0.4251)), "\u{1}download\u{1}0.425");
+        assert_eq!(
+            progress_line(STAGE_DOWNLOAD, Some(0.4251)),
+            "\u{1}download\u{1}0.425"
+        );
         assert_eq!(progress_line(STAGE_ENV, None), "\u{1}env\u{1}-");
-        assert_eq!(progress_line(STAGE_UNPACK, Some(2.0)), "\u{1}unpack\u{1}1.000");
+        assert_eq!(
+            progress_line(STAGE_UNPACK, Some(2.0)),
+            "\u{1}unpack\u{1}1.000"
+        );
     }
 
     #[test]
@@ -932,7 +1098,8 @@ mod progress_tests {
 
     #[test]
     fn unzip_reports_every_entry() {
-        let d = std::env::temp_dir().join(format!("rfam-suite-unzip-progress-{}", std::process::id()));
+        let d =
+            std::env::temp_dir().join(format!("rfam-suite-unzip-progress-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         let z = d.join("a.zip");
@@ -940,13 +1107,17 @@ mod progress_tests {
             use std::io::Write;
             let mut w = zip::ZipWriter::new(std::fs::File::create(&z).unwrap());
             for n in ["r/a.txt", "r/b.txt", "r/c.txt"] {
-                w.start_file(n, zip::write::SimpleFileOptions::default()).unwrap();
+                w.start_file(n, zip::write::SimpleFileOptions::default())
+                    .unwrap();
                 w.write_all(b"x").unwrap();
             }
             w.finish().unwrap();
         }
         let seen = std::sync::Mutex::new(Vec::new());
-        extract_zip_with(&z, &d.join("out"), true, &|i, n| seen.lock().unwrap().push((i, n))).unwrap();
+        extract_zip_with(&z, &d.join("out"), true, &|i, n| {
+            seen.lock().unwrap().push((i, n))
+        })
+        .unwrap();
         assert_eq!(*seen.lock().unwrap(), vec![(0, 3), (1, 3), (2, 3)]);
         assert!(d.join("out/c.txt").is_file());
     }

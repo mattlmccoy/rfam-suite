@@ -17,13 +17,13 @@ mod runner;
 mod settings;
 mod sources;
 
-use std::path::{Path, PathBuf};
 use model::{Catalog, Kind, Setting, StepDef, Tool};
 use parking_lot::Mutex;
 use runner::{RunState, Supervisor};
 use serde::{Deserialize, Serialize};
 use settings::{Settings, ToolSettings};
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
@@ -108,7 +108,9 @@ struct Overview {
 
 fn view(app: &App, t: &Tool, s: &Settings) -> ToolView {
     // A page tile shows its parent's install and run state (same install, same process).
-    let parent = (t.kind == Kind::Page).then(|| t.page_of.as_deref().and_then(|p| app.tool(p).ok())).flatten();
+    let parent = (t.kind == Kind::Page)
+        .then(|| t.page_of.as_deref().and_then(|p| app.tool(p).ok()))
+        .flatten();
     let host = parent.as_ref().unwrap_or(t);
     let st = install::ToolState::load(&host.id);
     let ts = s.tool(&host.id);
@@ -131,7 +133,12 @@ fn view(app: &App, t: &Tool, s: &Settings) -> ToolView {
         port: host.run.as_ref().map(|r| r.port),
         state: app.sup.state(host, s),
         crash: app.sup.crash_reason(&host.id),
-        current: if ts.dev_path.as_deref().map(|d| !d.trim().is_empty()).unwrap_or(false) {
+        current: if ts
+            .dev_path
+            .as_deref()
+            .map(|d| !d.trim().is_empty())
+            .unwrap_or(false)
+        {
             Some("dev checkout".into())
         } else {
             st.current
@@ -205,13 +212,28 @@ async fn check_updates(state: tauri::State<'_, AppState>) -> Result<Vec<UpdateIn
                         Ok(rels) => {
                             let latest = rels.into_iter().next();
                             let newer = match (&latest, &current) {
-                                (Some(l), Some(c)) => sources::version_from_tag(&l.version) > sources::version_from_tag(c),
+                                (Some(l), Some(c)) => {
+                                    sources::version_from_tag(&l.version)
+                                        > sources::version_from_tag(c)
+                                }
                                 (Some(_), None) => false,
                                 _ => false,
                             };
-                            UpdateInfo { id: t.id.clone(), current, latest, newer, error: None }
+                            UpdateInfo {
+                                id: t.id.clone(),
+                                current,
+                                latest,
+                                newer,
+                                error: None,
+                            }
                         }
-                        Err(e) => UpdateInfo { id: t.id.clone(), current, latest: None, newer: false, error: Some(err(e)) },
+                        Err(e) => UpdateInfo {
+                            id: t.id.clone(),
+                            current,
+                            latest: None,
+                            newer: false,
+                            error: Some(err(e)),
+                        },
                     }
                 })
             })
@@ -223,7 +245,10 @@ async fn check_updates(state: tauri::State<'_, AppState>) -> Result<Vec<UpdateIn
 }
 
 #[tauri::command]
-async fn releases(state: tauri::State<'_, AppState>, id: String) -> Result<Vec<sources::Release>, String> {
+async fn releases(
+    state: tauri::State<'_, AppState>,
+    id: String,
+) -> Result<Vec<sources::Release>, String> {
     let app = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let t = app.catalog_tool(&id)?;
@@ -236,7 +261,10 @@ async fn releases(state: tauri::State<'_, AppState>, id: String) -> Result<Vec<s
 
 /// A tool's changelog (Markdown), or the suite's own for id "suite". `None`: no changelog.
 #[tauri::command]
-async fn changelog(state: tauri::State<'_, AppState>, id: String) -> Result<Option<String>, String> {
+async fn changelog(
+    state: tauri::State<'_, AppState>,
+    id: String,
+) -> Result<Option<String>, String> {
     if id == "suite" {
         return Ok(Some(include_str!("../../CHANGELOG.md").to_string()));
     }
@@ -355,7 +383,11 @@ async fn start_tool(state: tauri::State<'_, AppState>, id: String) -> Result<(),
 }
 
 #[tauri::command]
-async fn stop_tool(state: tauri::State<'_, AppState>, id: String, force: bool) -> Result<String, String> {
+async fn stop_tool(
+    state: tauri::State<'_, AppState>,
+    id: String,
+    force: bool,
+) -> Result<String, String> {
     let app = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let t = app.tool(&id)?;
@@ -367,7 +399,11 @@ async fn stop_tool(state: tauri::State<'_, AppState>, id: String, force: bool) -
         if !force {
             let reasons = busy::busy_reasons(&t);
             if !reasons.is_empty() {
-                return Err(format!("Not stopping {}: {}. Finish or stop it first.", t.name, reasons.join("; ")));
+                return Err(format!(
+                    "Not stopping {}: {}. Finish or stop it first.",
+                    t.name,
+                    reasons.join("; ")
+                ));
             }
         }
         external::stop_external(run.port).map_err(err)
@@ -377,7 +413,11 @@ async fn stop_tool(state: tauri::State<'_, AppState>, id: String, force: bool) -
 }
 
 #[tauri::command]
-async fn open_tool(handle: tauri::AppHandle, state: tauri::State<'_, AppState>, id: String) -> Result<String, String> {
+async fn open_tool(
+    handle: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    id: String,
+) -> Result<String, String> {
     let t = state.tool(&id)?;
     if t.kind == Kind::Page {
         // Start the tool that serves the page if needed, then open the page in its own window.
@@ -387,9 +427,15 @@ async fn open_tool(handle: tauri::AppHandle, state: tauri::State<'_, AppState>, 
         let parent = tauri::async_runtime::spawn_blocking(move || -> Result<Tool, String> {
             let s = app.settings.lock().clone();
             let pt = app.tool(&p)?;
-            if !matches!(app.sup.state(&pt, &s), RunState::Running | RunState::External) {
+            if !matches!(
+                app.sup.state(&pt, &s),
+                RunState::Running | RunState::External
+            ) {
                 if install::active_root(&pt.id, &s).is_none() {
-                    return Err(format!("Install {} first: this page comes with it.", pt.name));
+                    return Err(format!(
+                        "Install {} first: this page comes with it.",
+                        pt.name
+                    ));
                 }
                 app.sup.clear_crash(&pt.id);
                 app.sup.start(&pt, &s).map_err(err)?;
@@ -400,7 +446,11 @@ async fn open_tool(handle: tauri::AppHandle, state: tauri::State<'_, AppState>, 
         .await
         .map_err(err)??;
         let run = parent.run.clone().ok_or("the parent tool has no server")?;
-        let url = format!("{}{}", busy::base_url(run.port), t.url.clone().unwrap_or_default());
+        let url = format!(
+            "{}{}",
+            busy::base_url(run.port),
+            t.url.clone().unwrap_or_default()
+        );
         return show_tool(&handle, &state, &t, url, false).await;
     }
     let url = match &t.run {
@@ -427,34 +477,59 @@ fn handoff_url(base: &str, id: &str, path: &str) -> Option<String> {
 /// Open the next tool of a build with the previous step's file (Builds tab, "Send to ...").
 /// Answers "opened" when the tool takes the file itself, "copied" when only the tool was opened.
 #[tauri::command]
-async fn hand_off(handle: tauri::AppHandle, state: tauri::State<'_, AppState>, id: String, path: String) -> Result<String, String> {
+async fn hand_off(
+    handle: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    id: String,
+    path: String,
+) -> Result<String, String> {
     let t = state.tool(&id)?;
-    let run = t.run.clone().ok_or("this tool has no page to hand a file to")?;
+    let run = t
+        .run
+        .clone()
+        .ok_or("this tool has no page to hand a file to")?;
     let base = format!("{}{}", busy::base_url(run.port), run.ui);
     match handoff_url(&base, &id, &path) {
-        Some(url) => show_tool(&handle, &state, &t, url, true).await.map(|_| "opened".into()),
-        None => show_tool(&handle, &state, &t, base, false).await.map(|_| "copied".into()),
+        Some(url) => show_tool(&handle, &state, &t, url, true)
+            .await
+            .map(|_| "opened".into()),
+        None => show_tool(&handle, &state, &t, base, false)
+            .await
+            .map(|_| "copied".into()),
     }
 }
 
 /// Show `url` in the tool's window. `fresh`: load this exact address even if the tool's window
 /// is already open (a hand-off), instead of only bringing that window to the front.
-async fn show_tool(handle: &tauri::AppHandle, state: &tauri::State<'_, AppState>, t: &Tool, url: String, fresh: bool) -> Result<String, String> {
+async fn show_tool(
+    handle: &tauri::AppHandle,
+    state: &tauri::State<'_, AppState>,
+    t: &Tool,
+    url: String,
+    fresh: bool,
+) -> Result<String, String> {
     let id = t.id.clone();
     let (mode, browser) = {
         let s = state.settings.lock();
-        (appwin::mode(s.window_mode.as_deref()), appwin::find_browser(s.browser_path.as_deref()))
+        (
+            appwin::mode(s.window_mode.as_deref()),
+            appwin::find_browser(s.browser_path.as_deref()),
+        )
     };
     // Web-only tools (Web Serial) and the Chrome mode open as Chrome/Edge app windows.
     if mode == "chrome" || t.run.is_none() {
         if let Some(b) = browser.clone() {
             let u = url.clone();
             tauri::async_runtime::spawn_blocking(move || {
-                if fresh { appwin::open_app_window_at(&b, &u) } else { appwin::open_app_window(&b, &u) }
+                if fresh {
+                    appwin::open_app_window_at(&b, &u)
+                } else {
+                    appwin::open_app_window(&b, &u)
+                }
             })
-                .await
-                .map_err(err)?
-                .map_err(err)?;
+            .await
+            .map_err(err)?
+            .map_err(err)?;
             return Ok(appwin::browser_name(browser.as_ref().unwrap()));
         }
     }
@@ -472,12 +547,16 @@ async fn show_tool(handle: &tauri::AppHandle, state: &tauri::State<'_, AppState>
         w.set_focus().map_err(err)?;
         return Ok("suite".into());
     }
-    WebviewWindowBuilder::new(handle, label, WebviewUrl::External(url.parse().map_err(err)?))
-        .title(&t.name)
-        .inner_size(1440.0, 900.0)
-        .min_inner_size(800.0, 560.0)
-        .build()
-        .map_err(err)?;
+    WebviewWindowBuilder::new(
+        handle,
+        label,
+        WebviewUrl::External(url.parse().map_err(err)?),
+    )
+    .title(&t.name)
+    .inner_size(1440.0, 900.0)
+    .min_inner_size(800.0, 560.0)
+    .build()
+    .map_err(err)?;
     Ok("suite".into())
 }
 
@@ -492,7 +571,9 @@ fn translocated_app() -> Option<std::path::PathBuf> {
     if !exe.to_string_lossy().contains("/AppTranslocation/") {
         return None;
     }
-    let bundle = exe.ancestors().find(|p| p.extension().map(|e| e == "app").unwrap_or(false))?;
+    let bundle = exe
+        .ancestors()
+        .find(|p| p.extension().map(|e| e == "app").unwrap_or(false))?;
     let installed = std::path::Path::new("/Applications").join(bundle.file_name()?);
     Some(installed)
 }
@@ -506,7 +587,9 @@ fn needs_install_fix() -> Option<String> {
 fn finish_install(handle: tauri::AppHandle) -> Result<(), String> {
     let app = translocated_app().ok_or("nothing to fix")?;
     if !app.exists() {
-        return Err("Drag RFAM Suite into the Applications folder first, then open it from there.".into());
+        return Err(
+            "Drag RFAM Suite into the Applications folder first, then open it from there.".into(),
+        );
     }
     let out = std::process::Command::new("xattr")
         .args(["-dr", "com.apple.quarantine"])
@@ -516,7 +599,11 @@ fn finish_install(handle: tauri::AppHandle) -> Result<(), String> {
     if !out.status.success() {
         return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
     }
-    std::process::Command::new("open").arg("-n").arg(&app).spawn().map_err(err)?;
+    std::process::Command::new("open")
+        .arg("-n")
+        .arg(&app)
+        .spawn()
+        .map_err(err)?;
     handle.exit(0);
     Ok(())
 }
@@ -557,14 +644,20 @@ struct SuiteSettingsView {
 fn suite_settings(state: tauri::State<'_, AppState>) -> SuiteSettingsView {
     let s = state.settings.lock();
     SuiteSettingsView {
-        github_token_set: s.github_token.as_deref().map(|t| !t.is_empty()).unwrap_or(false),
+        github_token_set: s
+            .github_token
+            .as_deref()
+            .map(|t| !t.is_empty())
+            .unwrap_or(false),
         lab_key_path: s.lab_key_path.clone(),
         dropbox_release_dir: s.dropbox_release_dir.clone(),
         window_mode: appwin::mode(s.window_mode.as_deref()),
         browser_path: s.browser_path.clone(),
         stop_on_close: s.stop_on_close.unwrap_or(true),
-        browser_found: appwin::find_browser(s.browser_path.as_deref()).map(|p| appwin::browser_name(&p)),
-        browser_found_path: appwin::find_browser(s.browser_path.as_deref()).map(|p| p.display().to_string()),
+        browser_found: appwin::find_browser(s.browser_path.as_deref())
+            .map(|p| appwin::browser_name(&p)),
+        browser_found_path: appwin::find_browser(s.browser_path.as_deref())
+            .map(|p| p.display().to_string()),
     }
 }
 
@@ -586,7 +679,11 @@ fn save_suite_settings(
     }
     s.browser_path = browser_path.filter(|p| !p.trim().is_empty());
     if let Some(t) = github_token {
-        s.github_token = if t.trim().is_empty() { None } else { Some(t.trim().to_string()) };
+        s.github_token = if t.trim().is_empty() {
+            None
+        } else {
+            Some(t.trim().to_string())
+        };
         s.lab_key_path = None; // typed in by hand from now on
     }
     s.dropbox_release_dir = dropbox_release_dir.filter(|d| !d.trim().is_empty());
@@ -597,7 +694,13 @@ fn save_suite_settings(
 fn refresh_lab_key(app: &AppState) {
     let (has_token, from) = {
         let s = app.settings.lock();
-        (s.github_token.as_deref().map(|t| !t.is_empty()).unwrap_or(false), s.lab_key_path.clone())
+        (
+            s.github_token
+                .as_deref()
+                .map(|t| !t.is_empty())
+                .unwrap_or(false),
+            s.lab_key_path.clone(),
+        )
     };
     let path = match (has_token, from) {
         // The remembered key file moved: follow it if it is elsewhere in the Dropbox, else keep
@@ -643,7 +746,9 @@ fn make_lab_key(state: tauri::State<'_, AppState>, dir: String) -> Result<String
         .clone()
         .filter(|t| !t.is_empty())
         .ok_or_else(|| "Save a GitHub token first.".to_string())?;
-    labkey::write(Path::new(&dir), &t).map(|p| p.display().to_string()).map_err(err)
+    labkey::write(Path::new(&dir), &t)
+        .map(|p| p.display().to_string())
+        .map_err(err)
 }
 
 /// Save a tool's settings. When a changed setting feeds a post-install step (FLIR's PySpin wheel),
@@ -679,7 +784,10 @@ async fn save_tool_settings(
     };
     let app = state.inner().clone();
     if !app.busy_ops.lock().insert(id.clone()) {
-        return Err("Saved, but the tool is busy installing: the new setting applies when that finishes.".into());
+        return Err(
+            "Saved, but the tool is busy installing: the new setting applies when that finishes."
+                .into(),
+        );
     }
     let w = window.clone();
     let id2 = id.clone();
@@ -694,7 +802,11 @@ async fn save_tool_settings(
     .and_then(|r| r);
     state.busy_ops.lock().remove(&id);
     res?;
-    Ok(Some(format!("{} done. Restart {} to use it.", labels.join(", "), cat.name)))
+    Ok(Some(format!(
+        "{} done. Restart {} to use it.",
+        labels.join(", "),
+        cat.name
+    )))
 }
 
 #[tauri::command]
@@ -728,26 +840,45 @@ fn create_build(part: String, note: Option<String>) -> Result<builds::Build, Str
 }
 
 #[tauri::command]
-fn link_build_item(id: String, step: String, label: String, path: String) -> Result<builds::Build, String> {
+fn link_build_item(
+    id: String,
+    step: String,
+    label: String,
+    path: String,
+) -> Result<builds::Build, String> {
     builds::link_in(&builds::dir(), &id, &step, &label, &path).map_err(err)
 }
 
 #[tauri::command]
-fn set_build_step(id: String, step: String, state: String, title: String) -> Result<builds::Build, String> {
+fn set_build_step(
+    id: String,
+    step: String,
+    state: String,
+    title: String,
+) -> Result<builds::Build, String> {
     builds::set_step_in(&builds::dir(), &id, &step, &state, &title).map_err(err)
 }
 
 #[tauri::command]
 fn export_build(id: String, dest: String) -> Result<String, String> {
-    builds::export_in(&builds::dir(), &id, Path::new(&dest)).map(|p| p.display().to_string()).map_err(err)
+    builds::export_in(&builds::dir(), &id, Path::new(&dest))
+        .map(|p| p.display().to_string())
+        .map_err(err)
 }
 
 #[tauri::command]
-async fn save_diagnostics(state: tauri::State<'_, AppState>, dest: String) -> Result<String, String> {
+async fn save_diagnostics(
+    state: tauri::State<'_, AppState>,
+    dest: String,
+) -> Result<String, String> {
     let checks = check_computer(state).await.unwrap_or_default();
-    tauri::async_runtime::spawn_blocking(move || diag::save(Path::new(&dest), &checks).map(|p| p.display().to_string()).map_err(err))
-        .await
-        .map_err(err)?
+    tauri::async_runtime::spawn_blocking(move || {
+        diag::save(Path::new(&dest), &checks)
+            .map(|p| p.display().to_string())
+            .map_err(err)
+    })
+    .await
+    .map_err(err)?
 }
 
 #[tauri::command]
@@ -755,11 +886,20 @@ async fn check_computer(state: tauri::State<'_, AppState>) -> Result<Vec<doctor:
     let app = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let s = app.settings.lock().clone();
-        let tools: Vec<Tool> = app.catalog.tools.iter().map(|t| install::effective_tool(t, &s)).collect();
+        let tools: Vec<Tool> = app
+            .catalog
+            .tools
+            .iter()
+            .map(|t| install::effective_tool(t, &s))
+            .collect();
         let mut out = doctor::general(&tools, &s);
         for t in tools.iter().filter(|t| t.kind == Kind::Operator) {
             let running = matches!(app.sup.state(t, &s), RunState::Running | RunState::Starting);
-            let listeners = t.run.as_ref().map(|r| external::listeners(r.port)).unwrap_or_default();
+            let listeners = t
+                .run
+                .as_ref()
+                .map(|r| external::listeners(r.port))
+                .unwrap_or_default();
             out.extend(doctor::tool_checks(t, &s, running, &listeners));
         }
         Ok(out)
@@ -769,7 +909,10 @@ async fn check_computer(state: tauri::State<'_, AppState>) -> Result<Vec<doctor:
 }
 
 #[tauri::command]
-async fn check_prereqs(state: tauri::State<'_, AppState>, id: String) -> Result<Vec<PrereqResult>, String> {
+async fn check_prereqs(
+    state: tauri::State<'_, AppState>,
+    id: String,
+) -> Result<Vec<PrereqResult>, String> {
     let app = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let s = app.settings.lock().clone();
@@ -779,15 +922,29 @@ async fn check_prereqs(state: tauri::State<'_, AppState>, id: String) -> Result<
             .iter()
             .map(|p| {
                 let prog = install::resolve_program(&t, &root, &p.check[0]);
-                let out = install::hide_console(std::process::Command::new(prog).args(&p.check[1..]).current_dir(&root)).output();
+                let out = install::hide_console(
+                    std::process::Command::new(prog)
+                        .args(&p.check[1..])
+                        .current_dir(&root),
+                )
+                .output();
                 match out {
                     Ok(o) => PrereqResult {
                         label: p.label.clone(),
                         ok: o.status.success(),
-                        output: format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)),
+                        output: format!(
+                            "{}{}",
+                            String::from_utf8_lossy(&o.stdout),
+                            String::from_utf8_lossy(&o.stderr)
+                        ),
                         help_url: p.help_url.clone(),
                     },
-                    Err(e) => PrereqResult { label: p.label.clone(), ok: false, output: err(e), help_url: p.help_url.clone() },
+                    Err(e) => PrereqResult {
+                        label: p.label.clone(),
+                        ok: false,
+                        output: err(e),
+                        help_url: p.help_url.clone(),
+                    },
                 }
             })
             .collect())
@@ -801,18 +958,25 @@ async fn check_prereqs(state: tauri::State<'_, AppState>, id: String) -> Result<
 fn companion_ports(tools: &HashMap<String, Tool>) -> HashMap<String, u16> {
     [companion::TC, companion::VPI, companion::FLIR]
         .iter()
-        .filter_map(|id| tools.get(*id).and_then(|t| t.run.as_ref()).map(|r| (id.to_string(), r.port)))
+        .filter_map(|id| {
+            tools
+                .get(*id)
+                .and_then(|t| t.run.as_ref())
+                .map(|r| (id.to_string(), r.port))
+        })
         .collect()
 }
 
 fn apply_companion(app: &AppState) {
     let s = app.settings.lock().clone();
-    app.companion.set_ports(companion_ports(&app.effective_tools()));
+    app.companion
+        .set_ports(companion_ports(&app.effective_tools()));
     app.companion.configure(
         s.companion_enabled.unwrap_or(false),
         s.companion_port.unwrap_or(companion::DEFAULT_PORT),
         s.companion_any_network.unwrap_or(false),
-        s.companion_deadman_s.unwrap_or(companion::DEFAULT_DEADMAN_S),
+        s.companion_deadman_s
+            .unwrap_or(companion::DEFAULT_DEADMAN_S),
         s.companion_ntfy.clone(),
     );
 }
@@ -838,13 +1002,18 @@ fn companion_settings(state: tauri::State<'_, AppState>) -> CompanionSettings {
         enabled: s.companion_enabled.unwrap_or(false),
         port: s.companion_port.unwrap_or(companion::DEFAULT_PORT),
         any_network: s.companion_any_network.unwrap_or(false),
-        deadman_s: s.companion_deadman_s.unwrap_or(companion::DEFAULT_DEADMAN_S),
+        deadman_s: s
+            .companion_deadman_s
+            .unwrap_or(companion::DEFAULT_DEADMAN_S),
         ntfy: s.companion_ntfy.clone(),
     }
 }
 
 #[tauri::command]
-fn save_companion_settings(state: tauri::State<'_, AppState>, settings: CompanionSettings) -> Result<companion::Status, String> {
+fn save_companion_settings(
+    state: tauri::State<'_, AppState>,
+    settings: CompanionSettings,
+) -> Result<companion::Status, String> {
     if settings.port < 1024 {
         return Err("pick a port from 1024 up".into());
     }
@@ -854,7 +1023,10 @@ fn save_companion_settings(state: tauri::State<'_, AppState>, settings: Companio
         s.companion_port = Some(settings.port);
         s.companion_any_network = Some(settings.any_network);
         s.companion_deadman_s = Some(settings.deadman_s.clamp(5, 120));
-        s.companion_ntfy = settings.ntfy.map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
+        s.companion_ntfy = settings
+            .ntfy
+            .map(|x| x.trim().to_string())
+            .filter(|x| !x.is_empty());
         s.save().map_err(err)?;
     }
     apply_companion(&state);
@@ -875,7 +1047,11 @@ fn companion_cancel_pair(state: tauri::State<'_, AppState>) {
 }
 
 #[tauri::command]
-fn companion_grant(state: tauri::State<'_, AppState>, device: String, minutes: u64) -> Result<(), String> {
+fn companion_grant(
+    state: tauri::State<'_, AppState>,
+    device: String,
+    minutes: u64,
+) -> Result<(), String> {
     state.companion.grant(&device, minutes)
 }
 
@@ -892,14 +1068,24 @@ fn companion_forget(state: tauri::State<'_, AppState>, device: String) {
 /// Windows Firewall rules that would stop phones reaching the suite (nothing to check elsewhere).
 #[tauri::command]
 async fn companion_firewall() -> Result<firewall::Firewall, String> {
-    tauri::async_runtime::spawn_blocking(firewall::check).await.map_err(err)
+    tauri::async_runtime::spawn_blocking(firewall::check)
+        .await
+        .map_err(err)
 }
 
 /// Disable those block rules and allow the suite in (Windows asks for administrator approval).
 #[tauri::command]
 async fn companion_firewall_fix() -> Result<firewall::Firewall, String> {
-    let fw = tauri::async_runtime::spawn_blocking(firewall::fix).await.map_err(err)??;
-    runner::append_log("companion", &format!("windows firewall fix run; still blocking: {:?}", fw.blocking));
+    let fw = tauri::async_runtime::spawn_blocking(firewall::fix)
+        .await
+        .map_err(err)??;
+    runner::append_log(
+        "companion",
+        &format!(
+            "windows firewall fix run; still blocking: {:?}",
+            fw.blocking
+        ),
+    );
     Ok(fw)
 }
 
@@ -928,13 +1114,17 @@ fn stop_closed_tools(
             continue;
         }
         let url = format!("{}{}", busy::base_url(run.port), run.ui);
-        let open = handle.get_webview_window(&format!("tool-{}", t.id)).is_some()
+        let open = handle
+            .get_webview_window(&format!("tool-{}", t.id))
+            .is_some()
             || (mode == "chrome" && appwin::window_open(&url));
         if open {
             seen.insert(t.id.clone(), std::time::Instant::now());
             continue;
         }
-        let Some(last) = seen.get(&t.id) else { continue };
+        let Some(last) = seen.get(&t.id) else {
+            continue;
+        };
         if last.elapsed() < CLOSE_GRACE || app.busy_ops.lock().contains(&t.id) {
             continue;
         }
@@ -998,9 +1188,12 @@ pub fn run() {
                                 prev.remove(&t.id);
                                 continue;
                             }
-                            let busy: Vec<String> =
-                                busy::busy_reasons(t).into_iter().filter(|r| !r.starts_with("could not check")).collect();
-                            let before = prev.insert(t.id.clone(), busy.clone()).unwrap_or_default();
+                            let busy: Vec<String> = busy::busy_reasons(t)
+                                .into_iter()
+                                .filter(|r| !r.starts_with("could not check"))
+                                .collect();
+                            let before =
+                                prev.insert(t.id.clone(), busy.clone()).unwrap_or_default();
                             if !before.is_empty() && busy.is_empty() {
                                 use tauri_plugin_notification::NotificationExt;
                                 let _ = handle
@@ -1009,13 +1202,24 @@ pub fn run() {
                                     .title(format!("{} is done", t.name))
                                     .body(format!("Finished: {}.", before.join(", ")))
                                     .show();
-                                runner::append_log(&t.id, &format!("finished: {}", before.join(", ")));
-                                app.companion.notify(&format!("{} is done", t.name), &format!("Finished: {}.", before.join(", ")));
+                                runner::append_log(
+                                    &t.id,
+                                    &format!("finished: {}", before.join(", ")),
+                                );
+                                app.companion.notify(
+                                    &format!("{} is done", t.name),
+                                    &format!("Finished: {}.", before.join(", ")),
+                                );
                             }
-                            rows.push(RigRow { id: t.id.clone(), name: t.name.clone(), busy });
+                            rows.push(RigRow {
+                                id: t.id.clone(),
+                                name: t.name.clone(),
+                                busy,
+                            });
                         }
                         rows.sort_by(|a, b| a.name.cmp(&b.name));
-                        app.companion.set_jobs(serde_json::to_value(&rows).unwrap_or_default());
+                        app.companion
+                            .set_jobs(serde_json::to_value(&rows).unwrap_or_default());
                         let _ = handle.emit("rig-status", rows);
                     }
                 });
@@ -1134,7 +1338,11 @@ mod e2e {
             std::fs::copy(zip, dir.join(&name)).unwrap();
             rels.push(serde_json::json!({"version": v, "file": name}));
         }
-        std::fs::write(dir.join("index.json"), serde_json::json!({"releases": rels}).to_string()).unwrap();
+        std::fs::write(
+            dir.join("index.json"),
+            serde_json::json!({"releases": rels}).to_string(),
+        )
+        .unwrap();
     }
 
     #[test]
@@ -1150,8 +1358,17 @@ mod e2e {
         zip_dir(Path::new(&repo), &zip);
         publish(&drop, &zip, &["0.25.0"]);
 
-        let mut tool = model::builtin_catalog().tools.into_iter().find(|t| t.id == "vpi").unwrap();
-        tool.source = model::Source { github: None, asset: None, dropbox: Some("vpi".into()), changelog: None };
+        let mut tool = model::builtin_catalog()
+            .tools
+            .into_iter()
+            .find(|t| t.id == "vpi")
+            .unwrap();
+        tool.source = model::Source {
+            github: None,
+            asset: None,
+            dropbox: Some("vpi".into()),
+            changelog: None,
+        };
         let mut s = Settings::default();
         s.dropbox_release_dir = Some(drop.to_string_lossy().into());
         let log = |l: &str| println!("  | {l}");
@@ -1168,7 +1385,10 @@ mod e2e {
         assert_eq!(sup.state(&t, &s), RunState::Running);
         let reasons = busy::busy_reasons(&t);
         println!("busy reasons when idle: {reasons:?}");
-        assert!(reasons.is_empty(), "an idle simulator must not read as busy: {reasons:?}");
+        assert!(
+            reasons.is_empty(),
+            "an idle simulator must not read as busy: {reasons:?}"
+        );
 
         // A second release appears: install it while the first keeps running, then switch.
         publish(&drop, &zip, &["0.25.0", "0.26.0"]);
@@ -1193,7 +1413,12 @@ mod handoff_tests {
     #[test]
     fn handoff_url_adds_open_for_tools_that_take_it() {
         assert_eq!(
-            handoff_url("http://127.0.0.1:8765/", "rfam-slicer", "/Users/m/Hot Folder/cone&1.stl").as_deref(),
+            handoff_url(
+                "http://127.0.0.1:8765/",
+                "rfam-slicer",
+                "/Users/m/Hot Folder/cone&1.stl"
+            )
+            .as_deref(),
             Some("http://127.0.0.1:8765/?open=%2FUsers%2Fm%2FHot+Folder%2Fcone%261.stl")
         );
         assert_eq!(
@@ -1201,6 +1426,9 @@ mod handoff_tests {
             Some("http://127.0.0.1:8020/?open=C%3A%5CHot+Folder%5Ccone")
         );
         assert_eq!(handoff_url("http://127.0.0.1:8030/", "tc", "/x"), None);
-        assert_eq!(handoff_url("http://127.0.0.1:8765/", "rfam-slicer", ""), None);
+        assert_eq!(
+            handoff_url("http://127.0.0.1:8765/", "rfam-slicer", ""),
+            None
+        );
     }
 }

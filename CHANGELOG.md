@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.29
+
+- Check for updates no longer shows a raw network error when the computer briefly has no internet or DNS (for example right after waking). Each GitHub request retries twice (after 1 s and 3 s); if GitHub still can't be reached, the banner shows one plain line instead of one error per tool. The details go to the suite log.
+
 ## 0.1.28
 
 - Progress bars for installs and updates. Installing or updating a tool shows one bar on its tile and in its panel: downloading (measured from the release's size), unpacking (file by file), then setting up the Python environment and the post-install steps (such as PySpin), which can't be measured and show a moving bar. The suite's own update shows megabytes downloaded out of the total.

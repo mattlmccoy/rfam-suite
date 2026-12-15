@@ -11,6 +11,7 @@ import { renderBuilds } from "./builds.ts";
 import { renderChangelog } from "./changelog.ts";
 import { mountPhone } from "./phone.ts";
 import { barHtml, barText, bytesText, overall, parseBar, type Bar } from "./progress.ts";
+import { updateErrorLines } from "./update_errors.ts";
 import { buttonsFor, dotClass, groupBySteps, stateLabel, updateAllCandidates, type Action } from "./view.ts";
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -98,11 +99,10 @@ function renderUpdates() {
     parts.push(`<div class="upd-row"><span>${esc(t.name)} <span class="mono">${esc(t.current)} → ${esc(updates.get(t.id)!.latest!.version)}</span>
       <span class="muted">is pinned: it updates only from its own card, so results never change by surprise.</span></span></div>`);
   }
-  const errs = [...updates.values()].filter((u) => u.error);
-  for (const u of errs) {
-    const name = ov.tools.find((t) => t.id === u.id)?.name ?? u.id;
-    parts.push(`<div class="upd-row muted">${esc(name)}: ${esc(u.error)}</div>`);
-  }
+  const errs = [...updates.values()]
+    .filter((u) => u.error)
+    .map((u) => ({ name: ov?.tools.find((t) => t.id === u.id)?.name ?? u.id, error: u.error! }));
+  for (const line of updateErrorLines(errs)) parts.push(`<div class="upd-row muted">${esc(line)}</div>`);
   el.innerHTML = parts.join("");
   el.hidden = parts.length === 0;
 }

@@ -17,8 +17,16 @@ use anyhow::{bail, Context, Result};
 const MAX_DIRS: usize = 40_000;
 /// Folders never worth searching (code checkouts, environments, build output).
 const SKIP: &[&str] = &[
-    "node_modules", "__pycache__", "site-packages", ".venv", "venv", "target", "dist", "build",
-    "envs", "pkgs",
+    "node_modules",
+    "__pycache__",
+    "site-packages",
+    ".venv",
+    "venv",
+    "target",
+    "dist",
+    "build",
+    "envs",
+    "pkgs",
 ];
 
 /// The wheel tag fragment this computer needs (FLIR runs Python 3.12).
@@ -84,7 +92,9 @@ pub fn search(roots: &[(PathBuf, usize)], tag: &str) -> Option<PathBuf> {
         if seen > MAX_DIRS {
             break;
         }
-        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        let Ok(rd) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         let mut subs = vec![];
         for e in rd.flatten() {
             let name = e.file_name().to_string_lossy().to_string();
@@ -104,7 +114,10 @@ pub fn search(roots: &[(PathBuf, usize)], tag: &str) -> Option<PathBuf> {
         }
     }
     found.sort_by_key(|p| {
-        let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
         (is_wheel(p), name)
     });
     found.pop()
@@ -115,9 +128,14 @@ pub fn extract_wheel(archive: &Path, dest: &Path) -> Result<PathBuf> {
     std::fs::create_dir_all(dest)?;
     let lower = archive.to_string_lossy().to_ascii_lowercase();
     let take = |name: &str, r: &mut dyn Read| -> Result<Option<PathBuf>> {
-        let base = Path::new(name).file_name().map(|n| n.to_string_lossy().to_string());
+        let base = Path::new(name)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string());
         match base {
-            Some(b) if b.to_ascii_lowercase().ends_with(".whl") && b.starts_with("spinnaker_python") => {
+            Some(b)
+                if b.to_ascii_lowercase().ends_with(".whl")
+                    && b.starts_with("spinnaker_python") =>
+            {
                 let out = dest.join(&b);
                 let tmp = dest.join(format!("{b}.part"));
                 let mut f = std::fs::File::create(&tmp)?;
@@ -183,7 +201,9 @@ pub fn resolve_in(
         if p.is_file() {
             return keep(&p, vendor).map(Some);
         }
-        log(&format!("PySpin wheel setting points at a missing file: {s}. Looking elsewhere."));
+        log(&format!(
+            "PySpin wheel setting points at a missing file: {s}. Looking elsewhere."
+        ));
     }
     if let Some(kept) = search(&[(vendor.to_path_buf(), 0)], tag).filter(|p| is_wheel(p)) {
         return Ok(Some(kept));
@@ -214,11 +234,23 @@ mod tests {
     #[test]
     fn candidates_match_the_platform_and_python() {
         assert!(is_candidate(WHL, "win_amd64"));
-        assert!(is_candidate("spinnaker_python-4.4.0.246-cp312-cp312-win_amd64.zip", "win_amd64"));
-        assert!(is_candidate("spinnaker_python-4.4.0.246-cp312-cp312-macosx_14_0_arm64.tar.gz", "macosx"));
-        assert!(!is_candidate("spinnaker_python-4.4.0.246-cp310-cp310-win_amd64.whl", "win_amd64"));
+        assert!(is_candidate(
+            "spinnaker_python-4.4.0.246-cp312-cp312-win_amd64.zip",
+            "win_amd64"
+        ));
+        assert!(is_candidate(
+            "spinnaker_python-4.4.0.246-cp312-cp312-macosx_14_0_arm64.tar.gz",
+            "macosx"
+        ));
+        assert!(!is_candidate(
+            "spinnaker_python-4.4.0.246-cp310-cp310-win_amd64.whl",
+            "win_amd64"
+        ));
         assert!(!is_candidate(WHL, "macosx"));
-        assert!(!is_candidate("SpinnakerSDK_FULL_4.4.0.246_x64.exe", "win_amd64"));
+        assert!(!is_candidate(
+            "SpinnakerSDK_FULL_4.4.0.246_x64.exe",
+            "win_amd64"
+        ));
     }
 
     #[test]
@@ -229,11 +261,15 @@ mod tests {
         std::fs::create_dir_all(&inner).unwrap();
         std::fs::write(inner.join(WHL), b"wheel").unwrap();
         let vendor = d.join("vendor");
-        let got = resolve_in(None, &vendor, &[(downloads, 1)], "win_amd64", &|_| {}).unwrap().unwrap();
+        let got = resolve_in(None, &vendor, &[(downloads, 1)], "win_amd64", &|_| {})
+            .unwrap()
+            .unwrap();
         assert_eq!(got, vendor.join(WHL));
         assert_eq!(std::fs::read(&got).unwrap(), b"wheel");
         // the kept copy wins next time, even with nothing left in Downloads
-        let again = resolve_in(None, &vendor, &[], "win_amd64", &|_| {}).unwrap().unwrap();
+        let again = resolve_in(None, &vendor, &[], "win_amd64", &|_| {})
+            .unwrap()
+            .unwrap();
         assert_eq!(again, vendor.join(WHL));
     }
 
@@ -245,11 +281,23 @@ mod tests {
         let opts: zip::write::SimpleFileOptions = Default::default();
         z.start_file("README.txt", opts).unwrap();
         z.write_all(b"x").unwrap();
-        z.start_file(format!("spinnaker_python-4.4.0.246-cp312-cp312-win_amd64/{WHL}"), opts).unwrap();
+        z.start_file(
+            format!("spinnaker_python-4.4.0.246-cp312-cp312-win_amd64/{WHL}"),
+            opts,
+        )
+        .unwrap();
         z.write_all(b"wheel-in-zip").unwrap();
         z.finish().unwrap();
         let vendor = d.join("vendor");
-        let got = resolve_in(Some(zp.to_str().unwrap()), &vendor, &[], "win_amd64", &|_| {}).unwrap().unwrap();
+        let got = resolve_in(
+            Some(zp.to_str().unwrap()),
+            &vendor,
+            &[],
+            "win_amd64",
+            &|_| {},
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(got, vendor.join(WHL));
         assert_eq!(std::fs::read(&got).unwrap(), b"wheel-in-zip");
     }
@@ -257,7 +305,8 @@ mod tests {
     #[test]
     fn finds_the_lab_sdk_folder_deep_in_dropbox_and_skips_environments() {
         let d = tmp("deep");
-        let sdk = d.join("GaTech Dropbox/Matthew/research-root/research/binderjet/code/sdk-4.4.0.246");
+        let sdk =
+            d.join("GaTech Dropbox/Matthew/research-root/research/binderjet/code/sdk-4.4.0.246");
         std::fs::create_dir_all(&sdk).unwrap();
         let zip = "spinnaker_python-4.4.0.246-cp312-cp312-win_amd64.zip";
         std::fs::write(sdk.join(zip), b"z").unwrap();
@@ -271,10 +320,22 @@ mod tests {
     #[test]
     fn prefers_a_wheel_over_an_archive_and_reports_nothing_when_absent() {
         let d = tmp("prefer");
-        std::fs::write(d.join("spinnaker_python-4.4.0.246-cp312-cp312-win_amd64.zip"), b"z").unwrap();
+        std::fs::write(
+            d.join("spinnaker_python-4.4.0.246-cp312-cp312-win_amd64.zip"),
+            b"z",
+        )
+        .unwrap();
         std::fs::write(d.join(WHL), b"w").unwrap();
         assert_eq!(search(&[(d.clone(), 0)], "win_amd64"), Some(d.join(WHL)));
         let empty = tmp("empty");
-        assert!(resolve_in(None, &empty.join("v"), &[(empty.clone(), 2)], "win_amd64", &|_| {}).unwrap().is_none());
+        assert!(resolve_in(
+            None,
+            &empty.join("v"),
+            &[(empty.clone(), 2)],
+            "win_amd64",
+            &|_| {}
+        )
+        .unwrap()
+        .is_none());
     }
 }

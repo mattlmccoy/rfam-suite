@@ -49,7 +49,9 @@ pub fn write(dir: &Path, token: &str) -> Result<PathBuf> {
 /// Folders that are Dropbox roots on this computer (any name containing "Dropbox", in the home
 /// folder or macOS's CloudStorage).
 pub fn dropbox_roots() -> Vec<PathBuf> {
-    let Some(home) = dirs::home_dir() else { return vec![] };
+    let Some(home) = dirs::home_dir() else {
+        return vec![];
+    };
     let mut out = vec![];
     for parent in [home.clone(), home.join("Library").join("CloudStorage")] {
         for e in std::fs::read_dir(&parent).into_iter().flatten().flatten() {
@@ -64,7 +66,8 @@ pub fn dropbox_roots() -> Vec<PathBuf> {
 
 /// Look for a key file under `roots`, breadth first, a few folders deep.
 pub fn find_in(roots: &[PathBuf]) -> Option<PathBuf> {
-    let mut queue: std::collections::VecDeque<(PathBuf, usize)> = roots.iter().map(|r| (r.clone(), 0)).collect();
+    let mut queue: std::collections::VecDeque<(PathBuf, usize)> =
+        roots.iter().map(|r| (r.clone(), 0)).collect();
     let mut seen = 0;
     while let Some((dir, depth)) = queue.pop_front() {
         seen += 1;
@@ -103,14 +106,22 @@ mod tests {
     #[test]
     fn writes_reads_and_finds_a_key() {
         let tmp = std::env::temp_dir().join(format!("rfam-labkey-{}", std::process::id()));
-        let shared = tmp.join("GaTech Dropbox").join("Someone").join("RFAM lab").join("RFAM Suite");
+        let shared = tmp
+            .join("GaTech Dropbox")
+            .join("Someone")
+            .join("RFAM lab")
+            .join("RFAM Suite");
         std::fs::create_dir_all(&shared).unwrap();
         std::fs::create_dir_all(tmp.join("GaTech Dropbox").join(".hidden")).unwrap();
         let p = write(&shared, "github_pat_ABC").unwrap();
         assert_eq!(read(&p).unwrap(), "github_pat_ABC");
         assert_eq!(find_in(&[tmp.join("GaTech Dropbox")]), Some(p));
         assert_eq!(find_in(&[tmp.join("nowhere")]), None);
-        std::fs::write(shared.join(FILE_NAME), b"{\"rfam_suite_lab_key\":1,\"github_token\":\"oops\"}").unwrap();
+        std::fs::write(
+            shared.join(FILE_NAME),
+            b"{\"rfam_suite_lab_key\":1,\"github_token\":\"oops\"}",
+        )
+        .unwrap();
         assert!(read(&shared.join(FILE_NAME)).is_err());
         let _ = std::fs::remove_dir_all(&tmp);
     }

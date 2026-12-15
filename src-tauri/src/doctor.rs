@@ -30,8 +30,20 @@ pub struct Check {
     pub fix: Option<String>,
 }
 
-fn check(group: &str, label: &str, status: Status, detail: impl Into<String>, fix: Option<&str>) -> Check {
-    Check { group: group.into(), label: label.into(), status, detail: detail.into(), fix: fix.map(str::to_string) }
+fn check(
+    group: &str,
+    label: &str,
+    status: Status,
+    detail: impl Into<String>,
+    fix: Option<&str>,
+) -> Check {
+    Check {
+        group: group.into(),
+        label: label.into(),
+        status,
+        detail: detail.into(),
+        fix: fix.map(str::to_string),
+    }
 }
 
 const GB: u64 = 1024 * 1024 * 1024;
@@ -44,17 +56,48 @@ pub fn days_left(header: &str, now: chrono::DateTime<chrono::FixedOffset>) -> Op
     Some((t - now).num_days())
 }
 
-pub fn token_expiry_check(header: Option<&str>, now: chrono::DateTime<chrono::FixedOffset>) -> Check {
+pub fn token_expiry_check(
+    header: Option<&str>,
+    now: chrono::DateTime<chrono::FixedOffset>,
+) -> Check {
     const G: &str = "GitHub access";
     let fix = Some("Regenerate the token on GitHub, paste it in Settings, then save the lab key again so every computer gets it.");
     match header.map(|h| (h, days_left(h, now))) {
-        None => check(G, "Token expiry", Status::Ok, "GitHub reports no expiry date for this token.", None),
-        Some((h, None)) => check(G, "Token expiry", Status::Unknown, format!("GitHub said \"{h}\", which the suite can't read."), None),
-        Some((h, Some(d))) if d < 0 => check(G, "Token expiry", Status::Fail, format!("The token expired ({h})."), fix),
-        Some((h, Some(d))) if d <= EXPIRY_WARN_DAYS => {
-            check(G, "Token expiry", Status::Warn, format!("The token expires in {d} days ({h})."), fix)
-        }
-        Some((h, Some(d))) => check(G, "Token expiry", Status::Ok, format!("Expires in {d} days ({h})."), None),
+        None => check(
+            G,
+            "Token expiry",
+            Status::Ok,
+            "GitHub reports no expiry date for this token.",
+            None,
+        ),
+        Some((h, None)) => check(
+            G,
+            "Token expiry",
+            Status::Unknown,
+            format!("GitHub said \"{h}\", which the suite can't read."),
+            None,
+        ),
+        Some((h, Some(d))) if d < 0 => check(
+            G,
+            "Token expiry",
+            Status::Fail,
+            format!("The token expired ({h})."),
+            fix,
+        ),
+        Some((h, Some(d))) if d <= EXPIRY_WARN_DAYS => check(
+            G,
+            "Token expiry",
+            Status::Warn,
+            format!("The token expires in {d} days ({h})."),
+            fix,
+        ),
+        Some((h, Some(d))) => check(
+            G,
+            "Token expiry",
+            Status::Ok,
+            format!("Expires in {d} days ({h})."),
+            None,
+        ),
     }
 }
 
@@ -73,26 +116,95 @@ fn computer(s: &Settings) -> Vec<Check> {
         G,
         "System",
         Status::Ok,
-        format!("{} {} · suite {}", std::env::consts::OS, std::env::consts::ARCH, env!("CARGO_PKG_VERSION")),
+        format!(
+            "{} {} · suite {}",
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            env!("CARGO_PKG_VERSION")
+        ),
         None,
     ));
     let base = paths::base();
     v.push(match free_space(&base) {
-        Some(b) if b < GB => check(G, "Free disk space", Status::Fail, format!("{:.1} GB free where tools are kept ({}).", b as f64 / GB as f64, base.display()), Some("Free some space: a tool install needs a few GB.")),
-        Some(b) if b < 5 * GB => check(G, "Free disk space", Status::Warn, format!("{:.1} GB free where tools are kept ({}).", b as f64 / GB as f64, base.display()), Some("The slicer and HEATR together need about 3 GB.")),
-        Some(b) => check(G, "Free disk space", Status::Ok, format!("{:.0} GB free.", b as f64 / GB as f64), None),
-        None => check(G, "Free disk space", Status::Unknown, format!("Couldn't read free space for {}.", base.display()), None),
+        Some(b) if b < GB => check(
+            G,
+            "Free disk space",
+            Status::Fail,
+            format!(
+                "{:.1} GB free where tools are kept ({}).",
+                b as f64 / GB as f64,
+                base.display()
+            ),
+            Some("Free some space: a tool install needs a few GB."),
+        ),
+        Some(b) if b < 5 * GB => check(
+            G,
+            "Free disk space",
+            Status::Warn,
+            format!(
+                "{:.1} GB free where tools are kept ({}).",
+                b as f64 / GB as f64,
+                base.display()
+            ),
+            Some("The slicer and HEATR together need about 3 GB."),
+        ),
+        Some(b) => check(
+            G,
+            "Free disk space",
+            Status::Ok,
+            format!("{:.0} GB free.", b as f64 / GB as f64),
+            None,
+        ),
+        None => check(
+            G,
+            "Free disk space",
+            Status::Unknown,
+            format!("Couldn't read free space for {}.", base.display()),
+            None,
+        ),
     });
     v.push(match install::find_uv() {
         Some(p) => {
             let out = install::hide_console(Command::new(&p).arg("--version")).output();
             match out {
-                Ok(o) if o.status.success() => check(G, "uv (Python installer)", Status::Ok, format!("{} ({})", String::from_utf8_lossy(&o.stdout).trim(), p.display()), None),
-                Ok(o) => check(G, "uv (Python installer)", Status::Fail, format!("{} did not run: {}", p.display(), String::from_utf8_lossy(&o.stderr).trim()), Some("Delete it; the suite downloads a fresh copy on the next install.")),
-                Err(e) => check(G, "uv (Python installer)", Status::Fail, format!("{} did not run: {e}", p.display()), Some("Delete it; the suite downloads a fresh copy on the next install.")),
+                Ok(o) if o.status.success() => check(
+                    G,
+                    "uv (Python installer)",
+                    Status::Ok,
+                    format!(
+                        "{} ({})",
+                        String::from_utf8_lossy(&o.stdout).trim(),
+                        p.display()
+                    ),
+                    None,
+                ),
+                Ok(o) => check(
+                    G,
+                    "uv (Python installer)",
+                    Status::Fail,
+                    format!(
+                        "{} did not run: {}",
+                        p.display(),
+                        String::from_utf8_lossy(&o.stderr).trim()
+                    ),
+                    Some("Delete it; the suite downloads a fresh copy on the next install."),
+                ),
+                Err(e) => check(
+                    G,
+                    "uv (Python installer)",
+                    Status::Fail,
+                    format!("{} did not run: {e}", p.display()),
+                    Some("Delete it; the suite downloads a fresh copy on the next install."),
+                ),
             }
         }
-        None => check(G, "uv (Python installer)", Status::Ok, "Not here yet: the suite downloads it on the first install (about 20 MB).", None),
+        None => check(
+            G,
+            "uv (Python installer)",
+            Status::Ok,
+            "Not here yet: the suite downloads it on the first install (about 20 MB).",
+            None,
+        ),
     });
     v.push(match crate::appwin::find_browser(s.browser_path.as_deref()) {
         Some(p) => check(G, "Chrome or Edge", Status::Ok, format!("{} ({})", crate::appwin::browser_name(&p), p.display()), None),
@@ -102,7 +214,11 @@ fn computer(s: &Settings) -> Vec<Check> {
 }
 
 /// The "Lab key" row. `find` looks for a key file in the lab Dropbox (a parameter for tests).
-fn lab_key_check(lab_key_path: Option<&str>, token: Option<&str>, find: impl Fn() -> Option<std::path::PathBuf>) -> Check {
+fn lab_key_check(
+    lab_key_path: Option<&str>,
+    token: Option<&str>,
+    find: impl Fn() -> Option<std::path::PathBuf>,
+) -> Check {
     const G: &str = "GitHub access";
     match (lab_key_path, token) {
         // The key file was moved or deleted after this computer read it: the token it held is
@@ -131,27 +247,72 @@ fn github(tools: &[Tool], s: &Settings) -> Vec<Check> {
     const G: &str = "GitHub access";
     let mut v = Vec::new();
     let token = s.github_token.as_deref().filter(|t| !t.trim().is_empty());
-    v.push(lab_key_check(s.lab_key_path.as_deref(), token, labkey::find));
+    v.push(lab_key_check(
+        s.lab_key_path.as_deref(),
+        token,
+        labkey::find,
+    ));
     let mut expiry: Option<String> = None;
     for t in tools.iter().filter(|t| t.kind == Kind::Operator) {
-        let Some(repo) = &t.source.github else { continue };
+        let Some(repo) = &t.source.github else {
+            continue;
+        };
         let a = sources::probe_repo(repo, token);
         if expiry.is_none() {
             expiry = a.token_expires.clone();
         }
         let label = format!("{} releases", t.name);
         v.push(match (a.status, &a.error) {
-            (Some(200), _) => check(G, &label, Status::Ok, format!("github.com/{repo} is readable."), None),
-            (Some(404), _) if token.is_none() => check(G, &label, Status::Fail, format!("github.com/{repo} is private and this computer has no access."), Some("Use the lab key (Settings > Private tools).")),
-            (Some(401), _) => check(G, &label, Status::Fail, "GitHub rejected the token (expired or revoked).", Some("Regenerate the token, paste it in Settings, and save the lab key again.")),
-            (Some(st @ (403 | 404)), _) => check(G, &label, Status::Fail, format!("The token can't read github.com/{repo} (HTTP {st})."), Some("On GitHub, edit the token: add this repository with Contents: Read-only.")),
-            (Some(st), _) => check(G, &label, Status::Unknown, format!("GitHub answered HTTP {st} for github.com/{repo}."), None),
-            (None, Some(e)) => check(G, &label, Status::Unknown, format!("Couldn't reach GitHub: {e}"), Some("Check the internet connection or proxy.")),
+            (Some(200), _) => check(
+                G,
+                &label,
+                Status::Ok,
+                format!("github.com/{repo} is readable."),
+                None,
+            ),
+            (Some(404), _) if token.is_none() => check(
+                G,
+                &label,
+                Status::Fail,
+                format!("github.com/{repo} is private and this computer has no access."),
+                Some("Use the lab key (Settings > Private tools)."),
+            ),
+            (Some(401), _) => check(
+                G,
+                &label,
+                Status::Fail,
+                "GitHub rejected the token (expired or revoked).",
+                Some("Regenerate the token, paste it in Settings, and save the lab key again."),
+            ),
+            (Some(st @ (403 | 404)), _) => check(
+                G,
+                &label,
+                Status::Fail,
+                format!("The token can't read github.com/{repo} (HTTP {st})."),
+                Some("On GitHub, edit the token: add this repository with Contents: Read-only."),
+            ),
+            (Some(st), _) => check(
+                G,
+                &label,
+                Status::Unknown,
+                format!("GitHub answered HTTP {st} for github.com/{repo}."),
+                None,
+            ),
+            (None, Some(e)) => check(
+                G,
+                &label,
+                Status::Unknown,
+                format!("Couldn't reach GitHub: {e}"),
+                Some("Check the internet connection or proxy."),
+            ),
             (None, None) => check(G, &label, Status::Unknown, "No answer from GitHub.", None),
         });
     }
     if token.is_some() {
-        v.push(token_expiry_check(expiry.as_deref(), chrono::Local::now().fixed_offset()));
+        v.push(token_expiry_check(
+            expiry.as_deref(),
+            chrono::Local::now().fixed_offset(),
+        ));
     }
     v
 }
@@ -159,7 +320,15 @@ fn github(tools: &[Tool], s: &Settings) -> Vec<Check> {
 fn run_ok(cmd: &mut Command) -> Result<String, String> {
     match install::hide_console(cmd).output() {
         Ok(o) if o.status.success() => Ok(String::from_utf8_lossy(&o.stdout).trim().to_string()),
-        Ok(o) => Err(format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)).trim().chars().take(400).collect()),
+        Ok(o) => Err(format!(
+            "{}{}",
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        )
+        .trim()
+        .chars()
+        .take(400)
+        .collect()),
         Err(e) => Err(e.to_string()),
     }
 }
@@ -169,43 +338,120 @@ pub fn tool_checks(t: &Tool, s: &Settings, running: bool, listeners: &[u32]) -> 
     let g = t.name.as_str();
     let mut v = Vec::new();
     if !t.supported_here() {
-        return vec![check(g, "Available here", Status::Ok, "Not made for this kind of computer; nothing to check.", None)];
+        return vec![check(
+            g,
+            "Available here",
+            Status::Ok,
+            "Not made for this kind of computer; nothing to check.",
+            None,
+        )];
     }
     let Some(root) = install::active_root(&t.id, s) else {
-        return vec![check(g, "Installed", Status::Ok, "Not installed on this computer.", None)];
+        return vec![check(
+            g,
+            "Installed",
+            Status::Ok,
+            "Not installed on this computer.",
+            None,
+        )];
     };
     let st = install::ToolState::load(&t.id);
-    v.push(check(g, "Installed", Status::Ok, format!("{} at {}", st.current.as_deref().unwrap_or("dev checkout"), root.display()), None));
+    v.push(check(
+        g,
+        "Installed",
+        Status::Ok,
+        format!(
+            "{} at {}",
+            st.current.as_deref().unwrap_or("dev checkout"),
+            root.display()
+        ),
+        None,
+    ));
     if t.setup.python.is_some() || t.setup.uv_project.is_some() {
         let py = install::venv_python(&install::venv_dir(t, &root));
         v.push(if !py.is_file() {
-            check(g, "Python environment", Status::Fail, format!("{} is missing.", py.display()), Some("Reinstall this version (Versions > Install)."))
+            check(
+                g,
+                "Python environment",
+                Status::Fail,
+                format!("{} is missing.", py.display()),
+                Some("Reinstall this version (Versions > Install)."),
+            )
         } else {
-            match run_ok(Command::new(&py).args(["-c", "import sys; print(sys.version.split()[0])"])) {
-                Ok(ver) => check(g, "Python environment", Status::Ok, format!("Python {ver}"), None),
-                Err(e) => check(g, "Python environment", Status::Fail, format!("Python did not start: {e}"), Some("Reinstall this version (Versions > Install).")),
+            match run_ok(
+                Command::new(&py).args(["-c", "import sys; print(sys.version.split()[0])"]),
+            ) {
+                Ok(ver) => check(
+                    g,
+                    "Python environment",
+                    Status::Ok,
+                    format!("Python {ver}"),
+                    None,
+                ),
+                Err(e) => check(
+                    g,
+                    "Python environment",
+                    Status::Fail,
+                    format!("Python did not start: {e}"),
+                    Some("Reinstall this version (Versions > Install)."),
+                ),
             }
         });
         for x in &t.setup.extra_envs {
             let py = install::venv_python(&root.join(&x.dir));
             let label = format!("Bundled environment {}", x.dir);
             v.push(if !py.is_file() {
-                check(g, &label, Status::Fail, format!("{} is missing.", py.display()), Some("Reinstall this version (Versions > Install)."))
+                check(
+                    g,
+                    &label,
+                    Status::Fail,
+                    format!("{} is missing.", py.display()),
+                    Some("Reinstall this version (Versions > Install)."),
+                )
             } else {
-                match run_ok(Command::new(&py).args(["-c", "import sys; print(sys.version.split()[0])"])) {
+                match run_ok(
+                    Command::new(&py).args(["-c", "import sys; print(sys.version.split()[0])"]),
+                ) {
                     Ok(ver) => check(g, &label, Status::Ok, format!("Python {ver}"), None),
-                    Err(e) => check(g, &label, Status::Fail, format!("Python did not start: {e}"), Some("Reinstall this version (Versions > Install).")),
+                    Err(e) => check(
+                        g,
+                        &label,
+                        Status::Fail,
+                        format!("Python did not start: {e}"),
+                        Some("Reinstall this version (Versions > Install)."),
+                    ),
                 }
             });
         }
     }
     let ts = s.tool(&t.id);
-    for d in t.settings.iter().filter(|d| d.kind == "folder" || d.kind == "file") {
-        let val = ts.values.get(&d.key).cloned().filter(|x| !x.trim().is_empty()).or_else(|| d.default.clone());
+    for d in t
+        .settings
+        .iter()
+        .filter(|d| d.kind == "folder" || d.kind == "file")
+    {
+        let val = ts
+            .values
+            .get(&d.key)
+            .cloned()
+            .filter(|x| !x.trim().is_empty())
+            .or_else(|| d.default.clone());
         v.push(match val {
             Some(p) if Path::new(&p).exists() => check(g, &d.label, Status::Ok, p, None),
-            Some(p) => check(g, &d.label, Status::Warn, format!("{p} doesn't exist on this computer."), Some("Set it in this tool's Settings.")),
-            None => check(g, &d.label, Status::Warn, "Not set.", Some("Set it in this tool's Settings.")),
+            Some(p) => check(
+                g,
+                &d.label,
+                Status::Warn,
+                format!("{p} doesn't exist on this computer."),
+                Some("Set it in this tool's Settings."),
+            ),
+            None => check(
+                g,
+                &d.label,
+                Status::Warn,
+                "Not set.",
+                Some("Set it in this tool's Settings."),
+            ),
         });
     }
     if let Some(run) = &t.run {
@@ -244,21 +490,42 @@ mod tests {
         let gone = "/nowhere/RFAM Suite lab key.json";
         let c = lab_key_check(Some(gone), Some("tok"), || None);
         assert_eq!(c.status, Status::Warn);
-        assert!(c.detail.contains("no longer at") && c.detail.contains("still uses the token"), "{}", c.detail);
-        let moved = lab_key_check(Some(gone), Some("tok"), || Some("/dropbox/new/key.json".into()));
+        assert!(
+            c.detail.contains("no longer at") && c.detail.contains("still uses the token"),
+            "{}",
+            c.detail
+        );
+        let moved = lab_key_check(Some(gone), Some("tok"), || {
+            Some("/dropbox/new/key.json".into())
+        });
         assert_eq!(moved.status, Status::Warn);
         assert!(moved.detail.contains("moved"), "{}", moved.detail);
         // No token at all and the file gone is still a failure.
-        assert_eq!(lab_key_check(Some(gone), None, || None).status, Status::Fail);
+        assert_eq!(
+            lab_key_check(Some(gone), None, || None).status,
+            Status::Fail
+        );
     }
 
     #[test]
     fn expiry_warns_inside_thirty_days_and_fails_after() {
         let now = at("2026-12-09 21:00:00 -0500");
-        assert_eq!(token_expiry_check(Some("2027-12-09 21:00:00 -0500"), now).status, Status::Ok);
-        assert_eq!(token_expiry_check(Some("2026-12-30 21:00:00 -0500"), now).status, Status::Warn);
-        assert_eq!(token_expiry_check(Some("2026-12-01 21:00:00 -0500"), now).status, Status::Fail);
-        assert_eq!(token_expiry_check(Some("next tuesday"), now).status, Status::Unknown);
+        assert_eq!(
+            token_expiry_check(Some("2027-12-09 21:00:00 -0500"), now).status,
+            Status::Ok
+        );
+        assert_eq!(
+            token_expiry_check(Some("2026-12-30 21:00:00 -0500"), now).status,
+            Status::Warn
+        );
+        assert_eq!(
+            token_expiry_check(Some("2026-12-01 21:00:00 -0500"), now).status,
+            Status::Fail
+        );
+        assert_eq!(
+            token_expiry_check(Some("next tuesday"), now).status,
+            Status::Unknown
+        );
         assert_eq!(token_expiry_check(None, now).status, Status::Ok);
     }
 }
