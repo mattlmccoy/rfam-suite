@@ -1100,7 +1100,7 @@ fn expire_grant(i: &mut Inner) {
 fn label(tool: &str) -> &'static str {
     match tool {
         TC => "T&C generator",
-        VPI => "Printer",
+        VPI => "Printerface",
         FLIR => "FLIR",
         _ => "tool",
     }
