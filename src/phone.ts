@@ -96,7 +96,7 @@ export function renderPhone(st: PhoneStatus, set: PhoneSettings, minutes: number
       <label class="field"><span>Port<small>Default ${8790}.</small></span><span class="row"><input id="ph-port" type="number" min="1024" max="65535" value="${set.port}"></span></label>
       <label class="radio"><input type="checkbox" id="ph-any" ${set.any_network ? "checked" : ""}> Accept phones from any network
         <small>Off: only lab-network addresses (private ranges, Tailscale, and this computer's own campus block). Turn on when the computer is wired and phones use campus Wi-Fi in a different address block. Saves when ticked.</small></label>
-      <label class="field"><span>Alerts to the ntfy app (optional)<small>A topic URL such as https://ntfy.sh/a-long-random-name. Sends only short alerts like "Printer is done" or "RF generator tripped". Install the free ntfy app on the phone and subscribe to the same topic.</small></span>
+      <label class="field"><span>Alerts to the ntfy app (optional)<small>A topic URL such as https://ntfy.sh/a-long-random-name. Sends only short alerts like "Printerface is done" or "RF generator tripped". Install the free ntfy app on the phone and subscribe to the same topic.</small></span>
         <span class="row"><input id="ph-ntfy" value="${esc(set.ntfy ?? "")}" spellcheck="false" placeholder="https://ntfy.sh/…"></span></label>
       <span class="row"><button class="btn" data-ph="save">Save</button></span>
     </details>

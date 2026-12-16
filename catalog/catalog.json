@@ -167,7 +167,7 @@
     },
     {
       "id": "vpi",
-      "name": "Printer",
+      "name": "Printerface",
       "step": "print",
       "kind": "operator",
       "summary": "Vention MachineMotion printer console with Meteor job control, recoater and cameras.",

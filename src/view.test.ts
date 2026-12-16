@@ -4,7 +4,7 @@ import { buttonsFor, dotClass, groupBySteps, stateLabel, updateAllCandidates } f
 import type { ToolView, UpdateInfo } from "./types.ts";
 
 const base: ToolView = {
-  id: "vpi", name: "Printer", step: "print", kind: "operator", summary: "", supported: true,
+  id: "vpi", name: "Printerface", step: "print", kind: "operator", summary: "", supported: true,
   pinned: false, source: "", state: "stopped", data_dir: "/d", hidden: false, settings: [],
   has_prereqs: false, working: false, current: "0.25.0",
 };
