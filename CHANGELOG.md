@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.32
+
+- Release build only: the Mac installer is built on an Intel runner (still one universal app for Apple silicon and Intel). Apple-silicon runners kept cancelling for capacity, which held Macs at 0.1.28. Includes everything from 0.1.29 to 0.1.31.
+
 ## 0.1.31
 
 - The phone app also says Printerface (Rig tile, its screen title and the not-running card).

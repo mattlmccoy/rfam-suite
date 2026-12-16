@@ -83,8 +83,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # One universal build serves Apple silicon and Intel Macs (and needs one Mac runner).
-          - platform: macos-latest
+          # One universal build serves Apple silicon and Intel Macs (and needs one Mac runner). Intel runner:
+          # macos-latest (arm64) jobs were cancelled unacquired for capacity, Dec 2026.
+          - platform: macos-15-intel
             args: --target universal-apple-darwin
           - platform: windows-latest
             args: ""
@@ -97,7 +98,7 @@ jobs:
         with: { node-version: 22 }
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ startsWith(matrix.platform, 'macos') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - name: System libraries (Linux)
         if: matrix.platform == 'ubuntu-22.04'
         run: |
