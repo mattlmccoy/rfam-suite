@@ -5,7 +5,7 @@ Each tool release carries an `rfam-tool.json` at its root. The suite has a built
 ```json
 {
   "id": "vpi",
-  "name": "Printer",
+  "name": "Printerface",
   "step": "print",
   "kind": "operator",
   "summary": "One line shown on the card.",
