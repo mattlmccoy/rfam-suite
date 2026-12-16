@@ -218,7 +218,7 @@ function rigScreen() {
   return `
   <button class="tool" data-go="rf">${head("tc", "RF generator", cls, esc(word) + (tc.rf_on ? " · " + n(tc.forward_w) + " W" : ""), tc.rf_on ? dur(tc.rf_clock?.burn_s) : "", true)}</button>
   <button class="tool" data-go="rf">${head("flir", "FLIR", f.up ? (rec ? "attn" : "on") : "off", f.up ? (rec ? "Recording" : "Live") + (hot ? " · max " + n(hot.max_c, 1) + " °C" : "") : "Not running", rec ? "REC" : "", true)}</button>
-  <button class="tool" data-go="printer">${head("vpi", "Printer", !v.up ? "off" : v.estop ? "bad" : busyPrint(p) ? "attn" : "on", !v.up ? "Not running" : v.estop ? "E-stop" : esc(p.state || "idle") + (v.job?.name ? " · " + esc(v.job.name) : ""), p.n_layers ? (p.print_layer ?? p.layer) + "/" + p.n_layers : "", true)}</button>
+  <button class="tool" data-go="printer">${head("vpi", "Printerface", !v.up ? "off" : v.estop ? "bad" : busyPrint(p) ? "attn" : "on", !v.up ? "Not running" : v.estop ? "E-stop" : esc(p.state || "idle") + (v.job?.name ? " · " + esc(v.job.name) : ""), p.n_layers ? (p.print_layer ?? p.layer) + "/" + p.n_layers : "", true)}</button>
   ${jobs.length ? `<p class="note" style="margin-top:8px">Other running tools</p>` : ""}
   ${jobs.map((j) => `<div class="tool">${head(j.id, j.name, j.busy.length ? "attn" : "on", j.busy.length ? esc(j.busy.join(", ")) : "idle")}</div>`).join("")}
   ${ctlMine() ? "" : `<p class="note">Monitor mode: readouts and STOP only. Control is granted from the suite's Phone tab.</p>`}`;
@@ -261,7 +261,7 @@ function flirPanel(f, mine) {
 
 function printerScreen() {
   const v = st.vpi, p = v.print || {}, m = v.meteor || {}, mine = ctlMine();
-  if (!v.up) return `<div class="tool">${head("vpi", "Printer", "off", "Not running")}<p class="note">Start it from the suite on the lab computer.</p></div>`;
+  if (!v.up) return `<div class="tool">${head("vpi", "Printerface", "off", "Not running")}<p class="note">Start it from the suite on the lab computer.</p></div>`;
   const pct = p.n_steps ? Math.round(100 * p.step_index / p.n_steps) : 0, eta = printEta(p), busy = p.state === "running" || p.state === "paused";
   const clean = m.clean && m.clean.state === "running" ? m.clean : null;
   return `
@@ -294,7 +294,7 @@ function render() {
   const c = st.control || {}, lost = Date.now() - lastOk > 4000;
   const stopFor = { rig: ["all", "STOP all"], rf: ["rf", "STOP RF"], printer: ["printer", "STOP printer"] }[screen];
   const keepY = $("main")?.scrollTop || 0;
-  const title = { rig: "RFAM rig", rf: "RF run", printer: "Printer" }[screen];
+  const title = { rig: "RFAM rig", rf: "RF run", printer: "Printerface" }[screen];
   $("#app").innerHTML = `<header class="top"><div class="top-r">${screen === "rig" ? `<span class="logo">${title}</span>` : `<button class="back" data-go="rig" aria-label="Back to the rig">‹ Rig</button><span class="logo">${title}</span>`}
       <span class="pill ${c.mine ? "ctl" : ""}">${c.mine ? "Control · " + dur(c.remaining_s) : c.holder ? "Monitor · " + esc(c.holder) + " has control" : "Monitor"}</span></div></header>
     ${lost ? `<div class="banner">Link to the suite lost. Phone STOP is unavailable: use the hardware e-stop or the generator front panel.</div>` : ""}

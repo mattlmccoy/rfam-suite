@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.31
+
+- The phone app also says Printerface (Rig tile, its screen title and the not-running card).
+
+## 0.1.30
+
+- The printer console is now called Printerface (tile, Builds hand-off, phone alerts). Its id stays `vpi`, so installed versions, data folders and settings are unchanged.
+
 ## 0.1.29
 
 - Check for updates no longer shows a raw network error when the computer briefly has no internet or DNS (for example right after waking). Each GitHub request retries twice (after 1 s and 3 s); if GitHub still can't be reached, the banner shows one plain line instead of one error per tool. The details go to the suite log.
