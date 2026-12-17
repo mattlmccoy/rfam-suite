@@ -64,7 +64,7 @@ pub fn handle(
     let err = |code: u16, msg: &str| {
         (
             code,
-            serde_json::json!({ "ok": false, "error": msg }).to_string(),
+            serde_json::json!({ "ok": false, "error": msg, "reason": msg }).to_string(),
             None,
         )
     };

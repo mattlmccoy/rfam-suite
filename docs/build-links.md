@@ -27,6 +27,6 @@ Content-Type: application/json
 
 `state` is optional: without it the step's state is left alone. The step's title becomes the
 file or folder name. Answers: `200 {"ok":true,"build":{…}}`, `401` bad token, `404` unknown build,
-`422` bad step, state, JSON or path (relative or missing), each `{"ok":false,"error":"…"}`.
+`422` bad step, state, JSON or path (relative or missing), each `{"ok":false,"error":"…","reason":"…"}` (same text in both).
 
 The server listens on 127.0.0.1 only (src-tauri/src/buildlink.rs).
