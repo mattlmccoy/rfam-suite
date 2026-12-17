@@ -7,7 +7,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { api } from "./api.ts";
 import type { Build, BuildStepId, Check, CheckStatus, Overview, ToolView, UpdateInfo } from "./types.ts";
 import { iconSvg } from "./icons.ts";
-import { renderBuilds } from "./builds.ts";
+import { renderBuilds, type BuildsView } from "./builds.ts";
 import { renderChangelog } from "./changelog.ts";
 import { mountPhone } from "./phone.ts";
 import { barHtml, barText, bytesText, overall, parseBar, type Bar } from "./progress.ts";
@@ -37,16 +37,37 @@ let tab: "tools" | "builds" | "phone" | "health" | "settings" = "tools";
 let builds: Build[] = [];
 let selBuild: string | null = null;
 let openStep: BuildStepId | null = null;
-let newBuildOpen = false;
+let buildsDeleted: Build[] = [];
+let trackedBuild: string | null = null;
+let buildCat = "All";
+let buildQ = "";
+let buildShowArchived = false;
+let buildShowDeleted = false;
+let buildMenu = false;
+let buildForm: BuildsView["form"] = null;
 let health: Check[] | null = null; // last "Check computer" result
 let healthAt = "";
 let healthRunning = false;
 const logsOpen = new Set<string>(); // log panels kept open across refreshes
 let editing = false; // unsaved typing in a details panel: don't redraw over it
 
-function toast(msg: string, ms = 6000) {
+let toastUndo: (() => Promise<void>) | null = null;
+function toast(msg: string, ms = 6000, undo?: () => Promise<void>) {
   const t = $("#toast");
   t.textContent = msg;
+  toastUndo = undo ?? null;
+  if (undo) {
+    const b = document.createElement("button");
+    b.className = "toast-undo";
+    b.textContent = "Undo";
+    b.onclick = async () => {
+      const u = toastUndo;
+      toastUndo = null;
+      t.hidden = true;
+      if (u) await u().catch((e) => toast(String(e), 9000));
+    };
+    t.append(" ", b);
+  }
   t.hidden = false;
   clearTimeout((toast as any).h);
   (toast as any).h = setTimeout(() => (t.hidden = true), ms);
@@ -246,8 +267,22 @@ applyTheme();
 // ------------------------------------------------------------------------- builds
 
 async function loadBuilds() {
-  builds = await api.builds().catch(() => []);
+  [builds, buildsDeleted, trackedBuild] = await Promise.all([
+    api.builds().catch(() => []),
+    api.deletedBuilds().catch(() => []),
+    api.currentBuild().catch(() => null),
+  ]);
   drawBuilds();
+  drawTrackPill();
+}
+
+/** The tracked build, on every tab: the one sign that tools are linking their work somewhere. */
+function drawTrackPill() {
+  const el = $("#track-pill");
+  const b = builds.find((x) => x.id === trackedBuild);
+  el.hidden = !b;
+  if (!b) return;
+  el.innerHTML = `<button class="track-go" data-tab="builds" data-track-go="1" title="Tools started now link their runs, jobs and recordings to this build"><span class="pulse"></span>Tracking <b class="mono">${esc(b.id)}</b> <span class="track-part">${esc(b.part)}</span></button><button class="track-x" data-bact="untrack" aria-label="Stop tracking ${esc(b.id)}">×</button>`;
 }
 
 /** The tool each step opens, and the step that follows it. */
@@ -261,23 +296,118 @@ async function buildAction(el: HTMLElement) {
     builds = builds.map((x) => (x.id === nb.id ? nb : x));
     drawBuilds();
   };
+  const val = (id: string) => document.querySelector<HTMLInputElement>(id)?.value ?? "";
+  const track = async (id: string | null) => {
+    await api.setCurrentBuild(id);
+    trackedBuild = id;
+    drawBuilds();
+    drawTrackPill();
+  };
+  if (el.dataset.bact !== "menu") buildMenu = false;
   try {
     switch (el.dataset.bact) {
       case "new": {
-        newBuildOpen = !newBuildOpen;
+        buildForm = buildForm === "new" ? null : "new";
         drawBuilds();
         document.querySelector<HTMLInputElement>("#nb-part")?.focus();
         return;
       }
       case "create": {
-        const part = document.querySelector<HTMLInputElement>("#nb-part")!.value;
-        const note = document.querySelector<HTMLInputElement>("#nb-note")!.value;
-        const nb = await api.createBuild(part, note);
+        const nb = await api.createBuild(val("#nb-part"), val("#nb-note"), val("#nb-cat"));
+        const doTrack = document.querySelector<HTMLInputElement>("#nb-track")?.checked;
         builds = [nb, ...builds];
         selBuild = nb.id;
         openStep = "simulate";
-        newBuildOpen = false;
+        buildForm = null;
+        if (doTrack) await track(nb.id);
         drawBuilds();
+        toast(doTrack ? `Created and tracking ${nb.id}. Tools you start now link their work to it.` : `Created ${nb.id}.`);
+        return;
+      }
+      case "track": {
+        const was = trackedBuild;
+        await track(b.id);
+        const running = ov?.tools.filter((t) => t.state === "running" && ["heatr", "rfam-slicer", "vpi", "flir"].includes(t.id)).map((t) => t.name) ?? [];
+        toast(
+          running.length
+            ? `Tracking ${b.id}. Restart ${running.join(", ")} so ${running.length === 1 ? "it links" : "they link"} to it; they were started before.`
+            : `Tracking ${b.id}. Tools you start now link their work to it.`,
+          9000,
+          () => track(was),
+        );
+        return;
+      }
+      case "untrack": {
+        const was = trackedBuild;
+        await track(null);
+        toast(`Stopped tracking ${was}.`, 6000, () => track(was));
+        return;
+      }
+      case "menu":
+        buildMenu = !buildMenu;
+        drawBuilds();
+        return;
+      case "edit":
+      case "delete":
+        buildForm = el.dataset.bact;
+        drawBuilds();
+        document.querySelector<HTMLInputElement>("#be-part")?.focus();
+        return;
+      case "cancel":
+        buildForm = null;
+        drawBuilds();
+        return;
+      case "save": {
+        buildForm = null;
+        save(await api.editBuild(b.id, val("#be-part"), val("#be-note"), val("#be-cat")));
+        return;
+      }
+      case "duplicate": {
+        const nb = await api.duplicateBuild(b.id);
+        builds = [nb, ...builds];
+        selBuild = nb.id;
+        drawBuilds();
+        toast(`Made ${nb.id}: same part, note and category, nothing linked yet.`);
+        return;
+      }
+      case "archive": {
+        const to = !b.archived;
+        save(await api.archiveBuild(b.id, to));
+        if (to && trackedBuild === b.id) { trackedBuild = null; drawTrackPill(); }
+        toast(to ? `Archived ${b.id}. It's under "Show archived".` : `Unarchived ${b.id}.`, 6000, async () => save(await api.archiveBuild(b.id, !to)));
+        return;
+      }
+      case "delete-ok": {
+        await api.deleteBuild(b.id);
+        buildForm = null;
+        if (trackedBuild === b.id) trackedBuild = null;
+        selBuild = null;
+        await loadBuilds();
+        toast(`Deleted ${b.id}. It's in Deleted builds.`, 9000, async () => { await api.restoreBuild(b.id); selBuild = b.id; await loadBuilds(); });
+        return;
+      }
+      case "restore": {
+        const id = el.dataset.id!;
+        await api.restoreBuild(id);
+        selBuild = id;
+        await loadBuilds();
+        toast(`Restored ${id}.`);
+        return;
+      }
+      case "show-archived":
+        buildShowArchived = !buildShowArchived;
+        drawBuilds();
+        return;
+      case "show-deleted":
+        buildShowDeleted = !buildShowDeleted;
+        drawBuilds();
+        return;
+      case "unlink": {
+        if (!step) return;
+        const i = Number(el.dataset.idx);
+        const it = b.steps.find((s) => s.step === step)?.items[i];
+        save(await api.unlinkBuildItem(b.id, step, i));
+        if (it && it.kind !== "value") toast(`Removed the link to ${it.value.split(/[\\/]/).filter(Boolean).pop()}. The file itself is untouched.`, 6000, async () => save(await api.linkBuildItem(b.id, step, it.label, it.value)));
         return;
       }
       case "link-file":
@@ -289,6 +419,7 @@ async function buildAction(el: HTMLElement) {
       }
       case "mark": {
         if (!step) return;
+        if (el.dataset.state === "empty" && !confirmReset(b, step)) return;
         save(await api.setBuildStep(b.id, step, el.dataset.state!, el.dataset.state === "done" ? "Done" : ""));
         return;
       }
@@ -335,8 +466,30 @@ async function buildAction(el: HTMLElement) {
   }
 }
 
+/** Reset forgets a step's links: a second click within 4 s confirms when it has any. */
+let resetArmed = "";
+function confirmReset(b: Build, step: string): boolean {
+  const n = b.steps.find((s) => s.step === step)?.items.length ?? 0;
+  const key = `${b.id}/${step}`;
+  if (!n || resetArmed === key) { resetArmed = ""; return true; }
+  resetArmed = key;
+  setTimeout(() => { if (resetArmed === key) resetArmed = ""; }, 4000);
+  toast(`Reset forgets ${n} link${n === 1 ? "" : "s"} on this step (the files stay). Click Reset step again to confirm.`, 4000);
+  return false;
+}
+
 function drawBuilds() {
-  $("#builds-tab").innerHTML = renderBuilds(builds, selBuild, openStep, newBuildOpen);
+  const searching = document.activeElement?.id === "b-search";
+  const caret = searching ? (document.activeElement as HTMLInputElement).selectionStart : null;
+  $("#builds-tab").innerHTML = renderBuilds({
+    builds, deleted: buildsDeleted, sel: selBuild, open: openStep, tracked: trackedBuild,
+    cat: buildCat, q: buildQ, showArchived: buildShowArchived, showDeleted: buildShowDeleted, menu: buildMenu, form: buildForm,
+  });
+  if (searching) {
+    const i = document.querySelector<HTMLInputElement>("#b-search");
+    i?.focus();
+    if (i && caret !== null) i.setSelectionRange(caret, caret);
+  }
 }
 
 // ------------------------------------------------------------------------- check computer
@@ -739,8 +892,9 @@ async function updateAll() {
 
 document.addEventListener("click", async (ev) => {
   const target = ev.target as HTMLElement;
-  const el = target.closest<HTMLElement>("[data-act],[data-act2],[data-tab],[data-pick],[data-installv],[data-update-all],[data-suite-update],[data-finish-install],[data-health],[data-build],[data-bstep],[data-bact]");
+  const el = target.closest<HTMLElement>("[data-act],[data-act2],[data-tab],[data-pick],[data-installv],[data-update-all],[data-suite-update],[data-finish-install],[data-health],[data-build],[data-bstep],[data-bact],[data-bcat]");
   if (!el) {
+    if (buildMenu) { buildMenu = false; drawBuilds(); }
     const app = target.closest<HTMLElement>("[data-sel]");
     if (app && app.dataset.sel !== selected) {
       selected = app.dataset.sel!;
@@ -753,7 +907,13 @@ document.addEventListener("click", async (ev) => {
   ev.preventDefault();
   const app = el.closest<HTMLElement>("[data-sel]");
   if (app && el.dataset.act) selected = app.dataset.sel!;
+  if (el.dataset.bcat) {
+    buildCat = el.dataset.bcat;
+    drawBuilds();
+    return;
+  }
   if (el.dataset.tab) {
+    if (el.dataset.trackGo && trackedBuild) { selBuild = trackedBuild; buildCat = "All"; }
     tab = el.dataset.tab as typeof tab;
     render();
     if (tab === "settings") renderSettings();
@@ -763,6 +923,8 @@ document.addEventListener("click", async (ev) => {
   } else if (el.dataset.build) {
     selBuild = el.dataset.build;
     openStep = null;
+    buildMenu = false;
+    buildForm = buildForm === "new" ? "new" : null;
     drawBuilds();
   } else if (el.dataset.bstep && !el.dataset.bact) {
     const s = el.dataset.bstep as BuildStepId;
@@ -851,6 +1013,18 @@ listen<[string, string]>("tool-progress", (e) => {
   render();
 });
 listen("tools-changed", () => refresh());
+// A tool linked something to the tracked build: show it, wherever the user is.
+listen<Build>("build-linked", (e) => {
+  const nb = e.payload;
+  builds = builds.some((x) => x.id === nb.id) ? builds.map((x) => (x.id === nb.id ? nb : x)) : [nb, ...builds];
+  if (tab === "builds") drawBuilds();
+  const item = nb.steps.flatMap((st) => st.items).filter((i) => i.source && i.when).pop();
+  if (item) toast(`${item.source} linked ${item.label} to ${nb.id}.`, 8000);
+});
+document.addEventListener("input", (ev) => {
+  const t = ev.target as HTMLInputElement;
+  if (t.id === "b-search") { buildQ = t.value; drawBuilds(); }
+});
 listen<typeof rig>("rig-status", (e) => {
   rig = e.payload;
   renderRunning();
@@ -864,6 +1038,7 @@ api.needsInstallFix().then((p) => {
   render();
 }).catch(() => {});
 refresh();
+loadBuilds();
 setInterval(() => {
   if (!document.hidden) refresh();
 }, 4000);

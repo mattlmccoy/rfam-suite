@@ -1,6 +1,7 @@
 //! RFAM Suite: one desktop launcher that installs, runs and updates the RFAM lab tools.
 
 mod appwin;
+mod buildlink;
 mod builds;
 mod busy;
 mod companion;
@@ -835,8 +836,94 @@ fn list_builds() -> Vec<builds::Build> {
 }
 
 #[tauri::command]
-fn create_build(part: String, note: Option<String>) -> Result<builds::Build, String> {
-    builds::create_in(&builds::dir(), &part, note).map_err(err)
+fn create_build(
+    part: String,
+    note: Option<String>,
+    category: Option<String>,
+) -> Result<builds::Build, String> {
+    builds::create_in(
+        &builds::dir(),
+        &part,
+        note,
+        category.as_deref().unwrap_or(""),
+    )
+    .map_err(err)
+}
+
+#[tauri::command]
+fn edit_build(
+    id: String,
+    part: String,
+    note: String,
+    category: String,
+) -> Result<builds::Build, String> {
+    builds::edit_in(&builds::dir(), &id, &part, &note, &category).map_err(err)
+}
+
+#[tauri::command]
+fn duplicate_build(id: String) -> Result<builds::Build, String> {
+    builds::duplicate_in(&builds::dir(), &id).map_err(err)
+}
+
+#[tauri::command]
+fn archive_build(
+    state: tauri::State<'_, AppState>,
+    id: String,
+    archived: bool,
+) -> Result<builds::Build, String> {
+    let b = builds::set_archived_in(&builds::dir(), &id, archived).map_err(err)?;
+    if archived {
+        untrack(&state, &id)?;
+    }
+    Ok(b)
+}
+
+/// Stop tracking `id` if it is the tracked build.
+fn untrack(state: &AppState, id: &str) -> Result<(), String> {
+    let mut s = state.settings.lock();
+    if s.current_build.as_deref() == Some(id) {
+        s.current_build = None;
+        s.save().map_err(err)?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn delete_build(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    builds::delete_in(&builds::dir(), &id).map_err(err)?;
+    untrack(&state, &id)
+}
+
+#[tauri::command]
+fn deleted_builds() -> Vec<builds::Build> {
+    builds::list_deleted_in(&builds::dir())
+}
+
+#[tauri::command]
+fn restore_build(id: String) -> Result<builds::Build, String> {
+    builds::restore_in(&builds::dir(), &id).map_err(err)
+}
+
+#[tauri::command]
+fn unlink_build_item(id: String, step: String, index: usize) -> Result<builds::Build, String> {
+    builds::unlink_in(&builds::dir(), &id, &step, index).map_err(err)
+}
+
+/// The tracked build (None = not tracking). Tools started after this get its ID.
+#[tauri::command]
+fn current_build(state: tauri::State<'_, AppState>) -> Option<String> {
+    let id = state.settings.lock().current_build.clone()?;
+    builds::load_in(&builds::dir(), &id).ok().map(|_| id)
+}
+
+#[tauri::command]
+fn set_current_build(state: tauri::State<'_, AppState>, id: Option<String>) -> Result<(), String> {
+    if let Some(i) = &id {
+        builds::load_in(&builds::dir(), i).map_err(err)?;
+    }
+    let mut s = state.settings.lock();
+    s.current_build = id;
+    s.save().map_err(err)
 }
 
 #[tauri::command]
@@ -846,7 +933,7 @@ fn link_build_item(
     label: String,
     path: String,
 ) -> Result<builds::Build, String> {
-    builds::link_in(&builds::dir(), &id, &step, &label, &path).map_err(err)
+    builds::link_in(&builds::dir(), &id, &step, &label, &path, None, None).map_err(err)
 }
 
 #[tauri::command]
@@ -1163,6 +1250,13 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .manage(app.clone())
         .setup(move |a| {
+            // Tools report what they make to the tracked build (buildlink.rs).
+            {
+                let handle = a.handle().clone();
+                buildlink::start(move |b| {
+                    let _ = handle.emit("build-linked", b.clone());
+                });
+            }
             // Private tools: pick up (or refresh) the lab key from the shared Dropbox.
             {
                 let app = app.clone();
@@ -1271,6 +1365,15 @@ pub fn run() {
             save_diagnostics,
             list_builds,
             create_build,
+            edit_build,
+            duplicate_build,
+            archive_build,
+            delete_build,
+            deleted_builds,
+            restore_build,
+            unlink_build_item,
+            current_build,
+            set_current_build,
             link_build_item,
             set_build_step,
             export_build,

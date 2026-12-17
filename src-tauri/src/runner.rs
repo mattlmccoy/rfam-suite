@@ -271,6 +271,8 @@ impl Supervisor {
         if let Some(pe) = &run.port_env {
             envs.push((pe.clone(), run.port.to_string()));
         }
+        // The tracked build, so the tool can link what it makes (see buildlink.rs).
+        envs.extend(crate::buildlink::env_for(settings));
         let program = install::resolve_program(tool, &root, &argv[0]);
         let cwd = if run.cwd.as_deref() == Some("install") {
             root.clone()

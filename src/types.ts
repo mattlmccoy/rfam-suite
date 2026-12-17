@@ -87,6 +87,9 @@ export interface BuildItem {
   value: string;
   /** A path the suite can reveal, or a plain value. */
   kind: "file" | "folder" | "value";
+  /** Tool that linked it ("rfam-slicer 0.1.11"); missing = linked by hand. */
+  source?: string | null;
+  when?: string | null;
 }
 export interface BuildStep {
   step: BuildStepId;
@@ -102,5 +105,10 @@ export interface Build {
   part: string;
   created: string;
   note?: string | null;
+  /** Free-text project or campaign; "" = uncategorized. */
+  category: string;
+  archived: boolean;
+  /** When it was deleted (only on records in Deleted builds). */
+  deleted?: string | null;
   steps: BuildStep[];
 }

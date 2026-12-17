@@ -45,7 +45,16 @@ export const api = {
   toolSettings: (id: string) => invoke<ToolSettings>("tool_settings", { id }),
   saveToolSettings: (id: string, settings: ToolSettings) => invoke<string | null>("save_tool_settings", { id, settings }),
   builds: () => invoke<Build[]>("list_builds"),
-  createBuild: (part: string, note: string) => invoke<Build>("create_build", { part, note }),
+  createBuild: (part: string, note: string, category: string) => invoke<Build>("create_build", { part, note, category }),
+  editBuild: (id: string, part: string, note: string, category: string) => invoke<Build>("edit_build", { id, part, note, category }),
+  duplicateBuild: (id: string) => invoke<Build>("duplicate_build", { id }),
+  archiveBuild: (id: string, archived: boolean) => invoke<Build>("archive_build", { id, archived }),
+  deleteBuild: (id: string) => invoke<void>("delete_build", { id }),
+  deletedBuilds: () => invoke<Build[]>("deleted_builds"),
+  restoreBuild: (id: string) => invoke<Build>("restore_build", { id }),
+  unlinkBuildItem: (id: string, step: string, index: number) => invoke<Build>("unlink_build_item", { id, step, index }),
+  currentBuild: () => invoke<string | null>("current_build"),
+  setCurrentBuild: (id: string | null) => invoke<void>("set_current_build", { id }),
   linkBuildItem: (id: string, step: string, label: string, path: string) =>
     invoke<Build>("link_build_item", { id, step, label, path }),
   setBuildStep: (id: string, step: string, state: string, title: string) =>
