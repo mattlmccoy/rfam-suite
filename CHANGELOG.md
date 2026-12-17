@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.33
+
+- Builds: track one build at a time. The tracked build shows as an amber pill in the top bar on every tab. Tools started while it is tracked get its ID and can link their runs, jobs and recordings to it themselves (docs/build-links.md); each link says which tool made it and when.
+- Builds can be renamed, re-noted, given a category, duplicated, archived and deleted. Delete moves the record to Deleted builds, where it can be restored; linked files are never touched. Single links can be removed and a step can be reset.
+- The build list is grouped by category, with category chips and a search box.
+
 ## 0.1.32
 
 - Release build only: the Mac installer is built on an Intel runner (still one universal app for Apple silicon and Intel). Apple-silicon runners kept cancelling for capacity, which held Macs at 0.1.28. Includes everything from 0.1.29 to 0.1.31.

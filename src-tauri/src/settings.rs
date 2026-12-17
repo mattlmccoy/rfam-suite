@@ -55,6 +55,9 @@ pub struct Settings {
     /// Seconds a phone that turned RF on may go silent before RF is turned off.
     #[serde(default)]
     pub companion_deadman_s: Option<u64>,
+    /// The tracked build: tools started while it is set get its ID and report their outputs to it.
+    #[serde(default)]
+    pub current_build: Option<String>,
     /// Optional ntfy topic URL for short alerts (print done, RF tripped).
     #[serde(default)]
     pub companion_ntfy: Option<String>,
