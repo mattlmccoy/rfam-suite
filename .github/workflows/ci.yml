@@ -33,6 +33,6 @@ jobs:
         with: { workspaces: src-tauri }
       - run: npm ci
       - run: npm run build
-      - run: cargo test --manifest-path src-tauri/Cargo.toml firewall
+      - run: cargo test --manifest-path src-tauri/Cargo.toml -- firewall health
       - name: Overnight health script in Windows PowerShell
         run: node --test tools/overnight-health.test.mjs
