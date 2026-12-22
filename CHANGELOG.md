@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.34
+
+- Health tab (was "Check computer"): every 30 seconds the suite looks at each running tool, the browser pages and the computer, and shows whether each answers, how long it has been up, its memory trend and what it is doing (print paused, RF output, recording, IDS link). It only reads; it never starts, stops or restarts anything.
+- Alerts, on this computer and through phone alerts, once per problem: a tool stopped answering for three looks, was restarted, its memory climbs 40 MB an hour or more, a paused print changes state, the motion controller or RF generator faults or loses its link, the IDS stops reporting or raises an alarm, the disk or memory runs low, or Windows is set to sleep or waiting to restart while a tool is busy.
+- The history is kept in the suite folder under health/ and goes into Save diagnostics.
+- A tool that crashes while it is busy (a print, a recording, a sinter) is now left stopped with an alert instead of being restarted. Idle tools are still restarted up to three times.
+- tools/overnight-health.ps1: the same watching as a standalone Windows script.
+
 ## 0.1.33
 
 - Builds: track one build at a time. The tracked build shows as an amber pill in the top bar on every tab. Tools started while it is tracked get its ID and can link their runs, jobs and recordings to it themselves (docs/build-links.md); each link says which tool made it and when.

@@ -158,7 +158,7 @@ function Test-Ids {
     if ($r.Json.age_s -le 30) {
       if (Test-Changed 'ids connection' $st.connection) { Write-Event "IDS: controller link is now $($st.connection)" 'ALERT' }
       if (Test-Changed 'ids run' $st.run) { Write-Event "IDS: Run is now $(if ($st.run -eq 1) { 'ON' } else { 'OFF' })" 'ALERT' }
-      if ((Test-Changed 'ids alarm' $st.alarm) -and $st.alarm) { Write-Event "IDS alarm: $($st.alarm)" 'ALERT' }
+      if ((Test-Changed 'ids alarm' $st.alarm) -and $st.alarm -and $st.alarm -notmatch 'NO_ERROR$') { Write-Event "IDS alarm: $($st.alarm)" 'ALERT' }
     }
   }
   $tabs = Get-Local $ChromePort '/json/list'

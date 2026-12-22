@@ -88,16 +88,18 @@ pub fn save(dest_dir: &Path, checks: &[Check]) -> Result<PathBuf> {
         }
         add("settings.json", serde_json::to_string_pretty(&v)?)?;
     }
-    for e in std::fs::read_dir(paths::base().join("logs"))
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        if let Ok(b) = std::fs::read(e.path()) {
-            add(
-                &format!("logs/{}", e.file_name().to_string_lossy()),
-                String::from_utf8_lossy(tail(&b)).into_owned(),
-            )?;
+    for dir in ["logs", "health"] {
+        for e in std::fs::read_dir(paths::base().join(dir))
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            if let Ok(b) = std::fs::read(e.path()) {
+                add(
+                    &format!("{dir}/{}", e.file_name().to_string_lossy()),
+                    String::from_utf8_lossy(tail(&b)).into_owned(),
+                )?;
+            }
         }
     }
     for e in std::fs::read_dir(paths::base().join("tools"))

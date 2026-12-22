@@ -46,6 +46,10 @@ struct Proc {
 pub struct Supervisor {
     procs: Mutex<HashMap<String, Proc>>,
     crashed: Mutex<HashMap<String, String>>,
+    /// What each tool was last seen busy with (the rig status loop fills this in).
+    was_busy: Mutex<HashMap<String, Vec<String>>>,
+    /// Tools stopped on purpose since the health monitor last asked.
+    stopped: Mutex<Vec<String>>,
 }
 
 /// Environment every tool process gets before its own.
@@ -382,7 +386,25 @@ impl Supervisor {
             }
         }
         let _ = std::fs::remove_file(paths::pid_file(&tool.id));
+        self.note_stopped(&tool.id);
         Ok(())
+    }
+
+    pub fn note_busy(&self, id: &str, reasons: &[String]) {
+        self.was_busy.lock().insert(id.into(), reasons.to_vec());
+    }
+
+    pub fn any_busy(&self) -> bool {
+        self.was_busy.lock().values().any(|b| !b.is_empty())
+    }
+
+    pub fn note_stopped(&self, id: &str) {
+        self.was_busy.lock().remove(id);
+        self.stopped.lock().push(id.into());
+    }
+
+    pub fn take_stopped(&self) -> Vec<String> {
+        std::mem::take(&mut *self.stopped.lock())
     }
 
     /// Called every few seconds: notice tools that exited on their own, and restart them a few
@@ -409,6 +431,20 @@ impl Supervisor {
             changed.push(id.clone());
             let _ = std::fs::remove_file(paths::pid_file(&id));
             let Some(tool) = tools.get(&id) else { continue };
+            // Mid-print or mid-recording, a fresh copy would come up without that work and could
+            // reconnect to the machine: leave it stopped for a person to look at.
+            let busy = self.was_busy.lock().remove(&id).unwrap_or_default();
+            if !busy.is_empty() {
+                append_log(
+                    &id,
+                    &format!(
+                        "exited unexpectedly while busy ({}); left stopped",
+                        busy.join(", ")
+                    ),
+                );
+                self.crashed.lock().insert(id.clone(), log_tail(&id, 20));
+                continue;
+            }
             // A tool that keeps dying within a minute is left stopped, with its log shown.
             let restarts = if uptime > Duration::from_secs(300) {
                 0
@@ -457,6 +493,42 @@ impl Supervisor {
 
     pub fn clear_crash(&self, id: &str) {
         self.crashed.lock().remove(id);
+    }
+}
+
+#[cfg(all(test, unix))]
+mod crash_tests {
+    use super::*;
+
+    /// No printer is installed here, so a restart attempt would fail in `start` and be logged as
+    /// "restarting"; a busy tool must not even get that far.
+    #[test]
+    fn a_tool_that_dies_while_busy_is_left_stopped() {
+        let tool = crate::model::builtin_catalog()
+            .tools
+            .into_iter()
+            .find(|t| t.id == "vpi")
+            .unwrap();
+        let sup = Supervisor::default();
+        let mut child = Command::new("true").spawn().unwrap();
+        let _ = child.wait();
+        sup.procs.lock().insert(
+            tool.id.clone(),
+            Proc {
+                pid: child.id(),
+                child: Some(child),
+                started: Instant::now(),
+                restarts: 0,
+                stopping: false,
+            },
+        );
+        sup.note_busy(&tool.id, &["a print is paused".into()]);
+        let t = Instant::now();
+        let tools = HashMap::from([(tool.id.clone(), tool.clone())]);
+        assert_eq!(sup.tick(&tools, &Settings::default()), ["vpi"]);
+        assert!(t.elapsed() < Duration::from_secs(1), "it tried to restart");
+        assert!(sup.crashed.lock()["vpi"].contains("while busy (a print is paused); left stopped"));
+        assert!(!sup.managed("vpi"));
     }
 }
 

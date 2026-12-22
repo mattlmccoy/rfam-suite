@@ -111,6 +111,53 @@ pub struct BusyCheck {
     pub label: String,
 }
 
+/// What the health monitor reads from a running tool, all with GET requests (health.rs).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Watch {
+    /// Alert when the tool's memory keeps climbing. Off for solvers, which grow while they work.
+    #[serde(default)]
+    pub memory: bool,
+    #[serde(default)]
+    pub states: Vec<WatchState>,
+    #[serde(default)]
+    pub problems: Vec<WatchProblem>,
+}
+
+/// A value worth showing and following, such as the print's state.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WatchState {
+    pub url: String,
+    pub path: String,
+    pub name: String,
+    /// Changing to one of `enters`, or away from one of `leaves`, is worth an alert. Any other
+    /// change is only a line in the history.
+    #[serde(default)]
+    pub enters: Vec<String>,
+    #[serde(default)]
+    pub leaves: Vec<String>,
+}
+
+/// Wrong when the check matches (as in `BusyCheck`), or when the number at `path` is above `over`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WatchProblem {
+    #[serde(flatten)]
+    pub check: BusyCheck,
+    #[serde(default)]
+    pub over: Option<f64>,
+    /// Not wrong when the value ends with this (the IDS says "RUN-NO_ERROR" when all is well).
+    #[serde(default)]
+    pub unless_ends: Option<String>,
+    /// Not wrong while this other check of the same page matches.
+    #[serde(default)]
+    pub unless: Option<Unless>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Unless {
+    pub path: String,
+    pub any_of: Vec<serde_json::Value>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Setting {
     pub key: String,
@@ -197,6 +244,8 @@ pub struct Tool {
     pub data_links: Vec<String>,
     #[serde(default)]
     pub busy: Vec<BusyCheck>,
+    #[serde(default)]
+    pub watch: Option<Watch>,
     #[serde(default)]
     pub settings: Vec<Setting>,
     #[serde(default)]

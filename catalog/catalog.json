@@ -83,7 +83,12 @@
           ],
           "label": "a HEATR job is queued or running"
         }
-      ]
+      ],
+      "watch": {
+        "memory": false,
+        "states": [],
+        "problems": []
+      }
     },
     {
       "id": "rfam-slicer",
@@ -250,7 +255,90 @@
           "truthy": true,
           "label": "the heater is on"
         }
-      ]
+      ],
+      "watch": {
+        "memory": true,
+        "states": [
+          {
+            "url": "/api/status",
+            "path": "print.state",
+            "name": "print",
+            "enters": [
+              "fault",
+              "aborted"
+            ],
+            "leaves": [
+              "paused"
+            ]
+          },
+          {
+            "url": "/api/status",
+            "path": "controller.state",
+            "name": "motion controller",
+            "enters": [
+              "fault",
+              "disconnected"
+            ]
+          },
+          {
+            "url": "/api/status",
+            "path": "controller.heater.on",
+            "name": "heater"
+          },
+          {
+            "url": "/api/ids/status",
+            "path": "status.connection",
+            "name": "IDS link",
+            "enters": [
+              "ERROR"
+            ],
+            "leaves": [
+              "CONNECTED"
+            ]
+          },
+          {
+            "url": "/api/ids/status",
+            "path": "status.run",
+            "name": "IDS Run",
+            "leaves": [
+              "1"
+            ]
+          }
+        ],
+        "problems": [
+          {
+            "url": "/api/status",
+            "path": "controller.telemetry.estop_triggered",
+            "truthy": true,
+            "label": "E-stop is triggered"
+          },
+          {
+            "url": "/api/status",
+            "path": "controller.read_error",
+            "truthy": true,
+            "label": "can't read the motion controller"
+          },
+          {
+            "url": "/api/ids/status",
+            "path": "status.alarm",
+            "truthy": true,
+            "label": "the IDS reports an alarm",
+            "unless_ends": "NO_ERROR"
+          },
+          {
+            "url": "/api/ids/status",
+            "path": "age_s",
+            "over": 30,
+            "label": "the IDS screen stopped reporting; check its window",
+            "unless": {
+              "path": "status.connection",
+              "any_of": [
+                "CLOSED"
+              ]
+            }
+          }
+        ]
+      }
     },
     {
       "id": "tc",
@@ -298,7 +386,49 @@
           "truthy": true,
           "label": "a run is being recorded"
         }
-      ]
+      ],
+      "watch": {
+        "memory": true,
+        "states": [
+          {
+            "url": "/api/status",
+            "path": "controller.state",
+            "name": "generator",
+            "enters": [
+              "fault",
+              "disconnected"
+            ]
+          },
+          {
+            "url": "/api/status",
+            "path": "controller.telemetry.rf_on",
+            "name": "RF output"
+          }
+        ],
+        "problems": [
+          {
+            "url": "/api/status",
+            "path": "controller.state",
+            "any_of": [
+              "fault"
+            ],
+            "label": "the generator reports a fault"
+          },
+          {
+            "url": "/api/status",
+            "path": "controller.link.last_ok_age_s",
+            "over": 30,
+            "label": "no reading from the generator for over 30 s",
+            "unless": {
+              "path": "controller.state",
+              "any_of": [
+                "disconnected",
+                "closed"
+              ]
+            }
+          }
+        ]
+      }
     },
     {
       "id": "flir",
@@ -380,7 +510,31 @@
           ],
           "label": "a recording is running or armed"
         }
-      ]
+      ],
+      "watch": {
+        "memory": true,
+        "states": [
+          {
+            "url": "/api/recording/status",
+            "path": "state",
+            "name": "recording",
+            "enters": [
+              "error"
+            ]
+          },
+          {
+            "url": "/api/camera/status",
+            "path": "state",
+            "name": "camera",
+            "enters": [
+              "error",
+              "disconnected",
+              "reconnecting"
+            ]
+          }
+        ],
+        "problems": []
+      }
     },
     {
       "id": "voxelbench",

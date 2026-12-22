@@ -5,10 +5,11 @@ import { ask, open as pickPath } from "@tauri-apps/plugin-dialog";
 import { check as checkSuiteUpdate, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { api } from "./api.ts";
-import type { Build, BuildStepId, Check, CheckStatus, Overview, ToolView, UpdateInfo } from "./types.ts";
+import type { Build, BuildStepId, Check, CheckStatus, HealthNow, Overview, ToolView, UpdateInfo } from "./types.ts";
 import { iconSvg } from "./icons.ts";
 import { renderBuilds, type BuildsView } from "./builds.ts";
 import { renderChangelog } from "./changelog.ts";
+import { renderLive } from "./health.ts";
 import { mountPhone } from "./phone.ts";
 import { barHtml, barText, bytesText, overall, parseBar, type Bar } from "./progress.ts";
 import { updateErrorLines } from "./update_errors.ts";
@@ -48,6 +49,8 @@ let buildForm: BuildsView["form"] = null;
 let health: Check[] | null = null; // last "Check computer" result
 let healthAt = "";
 let healthRunning = false;
+let live: HealthNow | null = null; // the health monitor's last look, every 30 s
+let historyOpen = false;
 const logsOpen = new Set<string>(); // log panels kept open across refreshes
 let editing = false; // unsaved typing in a details panel: don't redraw over it
 
@@ -501,6 +504,16 @@ const STATUS: Record<CheckStatus, { dot: string; word: string }> = {
   ok: { dot: "on", word: "OK" },
 };
 
+function drawLive() {
+  const el = document.querySelector("#health-live");
+  if (!el) return;
+  const scroll = el.querySelector(".hscroll")?.scrollTop ?? 0;
+  el.innerHTML = renderLive(live, historyOpen);
+  const list = el.querySelector(".hscroll");
+  if (list) list.scrollTop = scroll;
+  el.querySelector<HTMLDetailsElement>("[data-hhistory]")?.addEventListener("toggle", (e) => (historyOpen = (e.target as HTMLDetailsElement).open));
+}
+
 async function runHealth() {
   if (healthRunning) return;
   healthRunning = true;
@@ -550,7 +563,11 @@ function renderHealth() {
   const worst = (cs: Check[]) => (["fail", "warn", "unknown", "ok"] as CheckStatus[]).find((s) => cs.some((c) => c.status === s))!;
   el.innerHTML = `<div class="health">
     <div class="health-h">
-      <div><h1>Check this computer</h1><p class="muted">${summary}</p></div>
+      <div><h1>Health</h1><p class="muted">Looks at every running program every 30 seconds. It only reads; it never stops or restarts anything. Problems also go to this computer's notifications and phone alerts.</p></div>
+    </div>
+    <div id="health-live" class="health"></div>
+    <div class="health-h">
+      <div><h2>Check this computer</h2><p class="muted">${summary}</p></div>
       <div class="row">
         ${health ? `<button class="btn quiet" data-health="copy">Copy report</button>` : ""}
         <button class="btn quiet" data-health="diag" title="Logs, versions, settings and this check in one zip, with tokens removed">Save diagnostics…</button>
@@ -578,6 +595,7 @@ function renderHealth() {
       })
       .join("")}
   </div>`;
+  drawLive();
 }
 
 async function renderSettings() {
@@ -917,7 +935,11 @@ document.addEventListener("click", async (ev) => {
     tab = el.dataset.tab as typeof tab;
     render();
     if (tab === "settings") renderSettings();
-    if (tab === "health") (health ? renderHealth() : runHealth());
+    if (tab === "health") {
+      health ? renderHealth() : void runHealth();
+      live = await api.healthNow();
+      drawLive();
+    }
     if (tab === "builds") await loadBuilds();
     if (tab === "phone") phone.show();
   } else if (el.dataset.build) {
@@ -1013,6 +1035,10 @@ listen<[string, string]>("tool-progress", (e) => {
   render();
 });
 listen("tools-changed", () => refresh());
+listen<HealthNow>("health", (e) => {
+  live = e.payload;
+  drawLive();
+});
 // A tool linked something to the tracked build: show it, wherever the user is.
 listen<Build>("build-linked", (e) => {
   const nb = e.payload;

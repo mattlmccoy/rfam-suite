@@ -1,6 +1,6 @@
 [package]
 name = "rfam-suite"
-version = "0.1.33"
+version = "0.1.34"
 description = "RFAM Suite: installs, runs and updates the RFAM lab tools"
 authors = ["Matthew McCoy"]
 edition = "2021"
@@ -38,6 +38,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "serd
 tiny_http = "0.12"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 getrandom = "0.2"
+sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
