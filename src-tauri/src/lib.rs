@@ -9,6 +9,7 @@ mod diag;
 mod doctor;
 mod external;
 mod firewall;
+mod health;
 mod install;
 mod labkey;
 mod model;
@@ -36,6 +37,15 @@ struct App {
     busy_ops: Mutex<std::collections::HashSet<String>>,
     /// The phone companion (off unless turned on in the Phone tab).
     companion: Arc<companion::Companion>,
+    /// The health monitor's last look at everything running.
+    health: Mutex<HealthNow>,
+}
+
+#[derive(Default, Clone, Serialize)]
+struct HealthNow {
+    at: String,
+    rows: Vec<health::Row>,
+    events: Vec<health::Event>,
 }
 
 type AppState = Arc<App>;
@@ -407,7 +417,9 @@ async fn stop_tool(
                 ));
             }
         }
-        external::stop_external(run.port).map_err(err)
+        let done = external::stop_external(run.port).map_err(err)?;
+        app.sup.note_stopped(&id);
+        Ok(done)
     })
     .await
     .map_err(err)?
@@ -1227,6 +1239,76 @@ fn stop_closed_tools(
     stopped
 }
 
+fn health_loop(handle: &tauri::AppHandle, app: &App) {
+    use tauri_plugin_notification::NotificationExt;
+    let started = std::time::Instant::now();
+    let mut tracker = health::Tracker::default();
+    let mut procs = health::Procs::default();
+    let (mut risks, mut looks) = (Vec::new(), 0u32);
+    app.health.lock().events = health::events();
+    loop {
+        // The Windows settings change rarely: read them every 10 minutes.
+        if looks % 20 == 0 {
+            risks = health::windows_risks();
+        }
+        looks += 1;
+        procs.refresh();
+        let tools = app.effective_tools();
+        // A sleep timeout or a waiting update only matters while something is under way.
+        let risks_now: &[String] = if app.sup.any_busy() { &risks } else { &[] };
+        let mut samples = vec![health::sample_computer(
+            &procs,
+            doctor::free_space(&paths::base()),
+            risks_now,
+        )];
+        // An installed release's manifest predates `watch`, so it always comes from the catalog.
+        for t in &app.catalog.tools {
+            let installed = tools.get(&t.id).unwrap_or(t);
+            samples.extend(health::sample_tool(installed, t.watch.as_ref(), &procs));
+        }
+        samples.extend(health::sample_pages(&procs, appwin::DEBUG_PORT));
+        for id in app.sup.take_stopped() {
+            tracker.forget(&id);
+        }
+        let (rows, found) = tracker.observe(&samples, started.elapsed().as_secs_f64());
+        let when = chrono::Local::now().to_rfc3339();
+        let new: Vec<health::Event> = found
+            .into_iter()
+            .map(|(level, name, text)| health::Event {
+                when: when.clone(),
+                level,
+                name,
+                text,
+            })
+            .collect();
+        health::record(&rows, &new);
+        for e in new.iter().filter(|e| e.level != health::Level::Info) {
+            let _ = handle
+                .notification()
+                .builder()
+                .title(&e.name)
+                .body(&e.text)
+                .show();
+            app.companion.notify(&e.name, &e.text);
+        }
+        let now = {
+            let mut h = app.health.lock();
+            h.at = when;
+            h.rows = rows;
+            h.events.splice(0..0, new.into_iter().rev());
+            h.events.truncate(health::KEEP_EVENTS);
+            h.clone()
+        };
+        let _ = handle.emit("health", now);
+        std::thread::sleep(health::PERIOD);
+    }
+}
+
+#[tauri::command]
+fn health_now(state: tauri::State<'_, AppState>) -> HealthNow {
+    state.health.lock().clone()
+}
+
 pub fn run() {
     let catalog = model::builtin_catalog();
     let app: AppState = Arc::new(App {
@@ -1235,6 +1317,7 @@ pub fn run() {
         sup: Supervisor::default(),
         busy_ops: Mutex::new(Default::default()),
         companion: companion::Companion::new(),
+        health: Mutex::new(Default::default()),
     });
     apply_companion(&app);
     {
@@ -1288,6 +1371,7 @@ pub fn run() {
                                 .collect();
                             let before =
                                 prev.insert(t.id.clone(), busy.clone()).unwrap_or_default();
+                            app.sup.note_busy(&t.id, &busy);
                             if !before.is_empty() && busy.is_empty() {
                                 use tauri_plugin_notification::NotificationExt;
                                 let _ = handle
@@ -1317,6 +1401,12 @@ pub fn run() {
                         let _ = handle.emit("rig-status", rows);
                     }
                 });
+            }
+            // Health monitor: read-only (health.rs).
+            {
+                let handle = a.handle().clone();
+                let app = app.clone();
+                std::thread::spawn(move || health_loop(&handle, &app));
             }
             // Watch the tools: restart a tool that exits on its own, tell the UI what changed.
             let handle = a.handle().clone();
@@ -1362,6 +1452,7 @@ pub fn run() {
             tool_settings,
             check_prereqs,
             check_computer,
+            health_now,
             save_diagnostics,
             list_builds,
             create_build,

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Overview, Release, ToolSettings, UpdateInfo, Check, Build } from "./types.ts";
+import type { Overview, Release, ToolSettings, UpdateInfo, Check, HealthNow, Build } from "./types.ts";
 
 export const api = {
   overview: () => invoke<Overview>("overview"),
@@ -61,6 +61,7 @@ export const api = {
     invoke<Build>("set_build_step", { id, step, state, title }),
   exportBuild: (id: string, dest: string) => invoke<string>("export_build", { id, dest }),
   saveDiagnostics: (dest: string) => invoke<string>("save_diagnostics", { dest }),
+  healthNow: () => invoke<HealthNow>("health_now"),
   checkComputer: () => invoke<Check[]>("check_computer"),
   prereqs: (id: string) =>
     invoke<{ label: string; ok: boolean; output: string; help_url?: string | null }[]>("check_prereqs", { id }),

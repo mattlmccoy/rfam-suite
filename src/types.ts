@@ -80,6 +80,30 @@ export interface Check {
   fix?: string | null;
 }
 
+/** One running program as the health monitor last saw it (src-tauri/src/health.rs). */
+export interface HealthRow {
+  id: string;
+  name: string;
+  status: "ok" | "warn" | "fail";
+  states: string[];
+  problems: string[];
+  latency_ms: number | null;
+  uptime_s: number | null;
+  mem_mb: number | null;
+  mem_rate: number | null;
+}
+export interface HealthEvent {
+  when: string;
+  level: "ok" | "info" | "alert";
+  name: string;
+  text: string;
+}
+export interface HealthNow {
+  at: string;
+  rows: HealthRow[];
+  events: HealthEvent[];
+}
+
 export type BuildStepId = "simulate" | "slice" | "print" | "sinter" | "measure";
 export type BuildStepState = "done" | "running" | "failed" | "next" | "empty";
 export interface BuildItem {
